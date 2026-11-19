@@ -3,3 +3,6 @@ checkpoints/
 *.pt
 .venv/
 .DS_Store
+/Fundamentals/vae_latent_scatter.png
+/Fundamentals/vae_manifold.png
+/Fundamentals/vae_mnist_2d.pt

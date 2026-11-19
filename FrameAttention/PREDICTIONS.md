@@ -137,3 +137,48 @@ before any result from them exists. No prediction, threshold or analysis rule is
   prints no OOD numbers. The learning rate is chosen per variant.
 - **The plateau rule can pass while a model is still undertrained,** because the learning rate has
   decayed by the last 10% of training. The 90% iid requirement is checked separately for that reason.
+
+### Amendment 3 (2026-11-13): results with tuned baselines
+
+**Reason.** The tuning sweep finished and the baselines were rerun at their chosen settings. Their
+results were seen. No prediction, threshold or analysis rule is changed.
+
+**Tuning outcome** (`pick_tuning.py --steps 30000`, iid validation only):
+
+- Chosen learning rates: A, A_prime and K at 3e-4; B, C and D at 1e-3.
+- The 30,000-step budget is enough: every variant gains less than 1 point over the last 10%.
+- Every variant fails at 3e-3 (iid validation 24.5 to 33.9%).
+
+**Runs.** A, A_prime and K at 3e-4 and 30,000 steps, seeds 1 to 4, written to `runs_tuned/` on
+the Spark (not in git). Their seed 0 is the sweep run, which evaluated every 1,500 steps instead
+of 2,500; the training is otherwise identical. D's chosen settings are the pilot's, so its five
+pilot seeds are used unchanged. These runs started before OSF registration, so under Amendment 1
+they are exploratory.
+
+| variant | seeds | iid acc | iid binding-pair acc | OOD acc | OOD gap | FG-ARI frames | FG-ARI content |
+|---|---|---|---|---|---|---|---|
+| A | 5 | 95.7 ± 0.9 | 98.2 ± 0.1 | 57.9 ± 6.9 | 40.3 | – | 60.9 ± 1.5 |
+| A_prime | 5 | 96.5 ± 0.5 | 98.4 ± 0.2 | 66.8 ± 6.3 | 31.6 | – | 60.3 ± 4.0 |
+| D | 5 | 96.5 ± 0.4 | 98.2 ± 0.2 | 66.5 ± 6.2 | 31.7 | 55.3 ± 4.8 | 51.6 ± 2.9 |
+| K | 5 | 96.1 ± 0.9 | 98.3 ± 0.2 | 58.6 ± 6.3 | 39.7 | 46.5 ± 2.6 | 62.7 ± 2.2 |
+
+OOD gap is computed from the means. `summarize.py` tests raw OOD accuracy; iid binding-pair accuracy
+is at ceiling (98.2 to 98.4, std at most 0.2), so the OOD-gap comparison follows the raw one.
+
+**What this means for the predictions:**
+
+- **All baselines are now clean:** each is above the 90% iid requirement.
+- **B1 is not supported on Shapes:** D vs A_prime is −0.2 points OOD (pooled std 6.3), and D vs A
+  is +8.7 (pooled std 6.6), NOT SEP. A_prime itself is 8.9 points above A, so D's lead over A is
+  about what one extra layer gives.
+- **B2 is not supported on Shapes:** D vs K is +7.9 points OOD (pooled std 6.2), NOT SEP.
+- **Frames as object tags:** D's frames group objects at 55.3 FG-ARI, below the content features of
+  A, A_prime and K (60.3 to 62.7). This is not a registered prediction; it is recorded so the
+  claim that dials form object tags is not made from the pilot.
+- **The large pilot gain was a tuning effect:** at 1e-3 the baselines reached only 57 to 66% iid
+  on seed 0, while the frame variants reached 95.7 to 96.8%. The frame variants tolerate a higher
+  learning rate; this is a secondary observation, not a binding result.
+
+**Status of the other stages.** The CLEVRTex, MOVi, Boxes and 3D tasks, the frame-swap analyses
+(M1 to M7) and the controls (C1 to C5) have not been run as of this date. If any are run later,
+every result is reported under the rules above.

@@ -1,0 +1,144 @@
+import numpy as np
+import torch
+import torchvision
+import math
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.utils.data import Dataset, DataLoader
+import matplotlib.pyplot as plt
+
+torch.manual_seed(0)
+device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+
+# ---------------- Data loader (from Day 8) ----------------
+mnist = torchvision.datasets.MNIST(root="../data", train=True,
+                                   transform=torchvision.transforms.ToTensor(), download=True)
+dataloader = DataLoader(dataset=mnist, batch_size=64, shuffle=True)
+
+data = next(iter(dataloader))  # data[0]: (64,1,28,28) in [0,1], data[1]: (64,) labels
+print("batch:", data[0].shape, data[1].shape)
+
+
+
+
+
+# ---------------- Model ----------------
+LATENT_DIM = 2
+HIDDEN = 512
+
+
+class VAE(nn.Module):
+    def __init__(self, latent_dim=LATENT_DIM, hidden=HIDDEN):
+        super().__init__()
+        # Encoder q(z|x): x -> (mu, log sigma^2)
+        self.enc = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(28 * 28, hidden), nn.ReLU(),
+            nn.Linear(hidden, hidden // 2), nn.ReLU(),
+        )
+        self.fc_mu = nn.Linear(hidden // 2, latent_dim)
+        self.fc_logvar = nn.Linear(hidden // 2, latent_dim)
+        # Decoder p(x|z): z -> Bernoulli logits per pixel
+        self.dec = nn.Sequential(
+            nn.Linear(latent_dim, hidden // 2), nn.ReLU(),
+            nn.Linear(hidden // 2, hidden), nn.ReLU(),
+            nn.Linear(hidden, 28 * 28),
+        )
+
+    def encode(self, x):
+        h = self.enc(x)
+        return self.fc_mu(h), self.fc_logvar(h)
+
+    def reparameterize(self, mu, logvar):
+        # z = mu + sigma * eps, eps ~ N(0, I)  -> gradients flow through mu, sigma
+        std = torch.exp(0.5 * logvar)
+        return mu + std * torch.randn_like(std)
+
+    def decode(self, z):
+        return self.dec(z).view(-1, 1, 28, 28)  # logits
+
+    def forward(self, x):
+        mu, logvar = self.encode(x)
+        z = self.reparameterize(mu, logvar)
+        return self.decode(z), mu, logvar
+
+
+def vae_loss(logits, x, mu, logvar):
+    # Negative ELBO = reconstruction NLL + KL(q(z|x) || N(0, I)), summed over pixels/dims, averaged over batch
+    recon = F.binary_cross_entropy_with_logits(logits, x, reduction="sum")
+    kl = -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp())
+    n = x.size(0)
+    return (recon + kl) / n, recon / n, kl / n
+
+
+
+
+
+# ---------------- Training ----------------
+model = VAE().to(device)
+opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+EPOCHS = 15
+
+for epoch in range(1, EPOCHS + 1):
+    model.train()
+    tot = rec = kld = 0.0
+    for x, _ in dataloader:
+        x = x.to(device)
+        logits, mu, logvar = model(x)
+        loss, r, k = vae_loss(logits, x, mu, logvar)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        tot += loss.item(); rec += r.item(); kld += k.item()
+    nb = len(dataloader)
+    print(f"epoch {epoch:2d} | -ELBO {tot/nb:7.2f} | recon {rec/nb:7.2f} | KL {kld/nb:5.2f}")
+
+torch.save(model.state_dict(), "vae_mnist_2d.pt")
+
+
+
+
+# ---------------- Visualization ----------------
+model.eval()
+
+# (1) Learned manifold: decode a grid of z values (the slide's figure).
+# Grid points are placed at Gaussian quantiles so each cell covers equal prior probability mass.
+N = 20
+probs = torch.linspace(0.05, 0.95, N)
+grid = torch.distributions.Normal(0, 1).icdf(probs)          # values of z along each axis
+canvas = np.zeros((28 * N, 28 * N))
+with torch.no_grad():
+    for i, z1 in enumerate(grid.flip(0)):                    # rows: z1 (top = high)
+        zs = torch.stack([z1.repeat(N), grid], dim=1).to(device)  # cols: z2
+        imgs = torch.sigmoid(model.decode(zs)).cpu().numpy()
+        for j in range(N):
+            canvas[i * 28:(i + 1) * 28, j * 28:(j + 1) * 28] = imgs[j, 0]
+
+plt.figure(figsize=(9, 9))
+plt.imshow(canvas, cmap="gray_r")
+plt.xticks(np.arange(N) * 28 + 14, [f"{v:.1f}" for v in grid], rotation=90, fontsize=7)
+plt.yticks(np.arange(N) * 28 + 14, [f"{v:.1f}" for v in grid.flip(0)], fontsize=7)
+plt.xlabel("vary $z_2$"); plt.ylabel("vary $z_1$")
+plt.title("VAE learned manifold (decoder output over a grid of z)")
+plt.tight_layout()
+plt.savefig("vae_manifold.png", dpi=150)
+
+# (2) Latent embedding: encoder means for training images, coloured by digit.
+loader_eval = DataLoader(mnist, batch_size=1000, shuffle=False)
+mus, labels = [], []
+with torch.no_grad():
+    for k, (x, y) in enumerate(loader_eval):
+        mu, _ = model.encode(x.to(device))
+        mus.append(mu.cpu()); labels.append(y)
+        if k == 9:  # 10k points is enough to see structure
+            break
+mus = torch.cat(mus).numpy(); labels = torch.cat(labels).numpy()
+
+plt.figure(figsize=(8, 7))
+sc = plt.scatter(mus[:, 1], mus[:, 0], c=labels, cmap="tab10", s=3, alpha=0.7)
+plt.colorbar(sc, ticks=range(10), label="digit")
+plt.xlabel("$z_2$ (encoder mean)"); plt.ylabel("$z_1$ (encoder mean)")
+plt.title("Latent space: q(z|x) means for 10k training digits")
+plt.tight_layout()
+plt.savefig("vae_latent_scatter.png", dpi=150)
+plt.show()

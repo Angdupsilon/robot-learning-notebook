@@ -10,7 +10,7 @@ from torch.utils.data import Dataset, DataLoader
 #     def __getitem__(self, index):
 #         return
 
-mnist=torchvision.datasets.MNIST(root="./data", train=True, transform=torchvision.transforms.ToTensor(),download=True)
+mnist=torchvision.datasets.MNIST(root="../data", train=True, transform=torchvision.transforms.ToTensor(),download=True)
 dataloader=DataLoader(dataset=mnist, batch_size=64, shuffle=True)
 
 data=next(iter(dataloader))
