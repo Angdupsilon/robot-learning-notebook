@@ -6,3 +6,5 @@ checkpoints/
 /Fundamentals/vae_latent_scatter.png
 /Fundamentals/vae_manifold.png
 /Fundamentals/vae_mnist_2d.pt
+/Fundamentals/vae_interpolation.png
+/Fundamentals/vae_prior_samples.png

@@ -142,3 +142,79 @@ plt.title("Latent space: q(z|x) means for 10k training digits")
 plt.tight_layout()
 plt.savefig("vae_latent_scatter.png", dpi=150)
 plt.show()
+
+
+
+# ===== Day 34 add-on: append directly under the existing script =====
+# Reuses: model, mnist, device, LATENT_DIM, torch, np, plt from above.
+
+# (3) Random samples from the prior: z ~ N(0, I), including the tails the quantile grid skips.
+#     The manifold grid only spans the 5%-95% quantiles (|z_i| <= 1.645).
+torch.manual_seed(1)
+n_side = 8
+z_rand = torch.randn(n_side * n_side, LATENT_DIM)
+with torch.no_grad():
+    samples = torch.sigmoid(model.decode(z_rand.to(device))).cpu().numpy()
+outside = (z_rand.abs() > 1.645).any(dim=1)  # True if this draw lies outside the grid
+
+fig, axes = plt.subplots(n_side, n_side, figsize=(8, 8.6))
+for k, ax in enumerate(axes.flat):
+    ax.imshow(samples[k, 0], cmap="gray_r")
+    ax.set_xticks([]);
+    ax.set_yticks([])
+    if outside[k]:  # red border = sample from the tails
+        for s in ax.spines.values():
+            s.set_edgecolor("red");
+            s.set_linewidth(2)
+fig.suptitle(f"64 samples z ~ N(0, I)   red border: some |z_i| > 1.645 "
+             f"(outside the manifold grid), {int(outside.sum())}/64")
+plt.tight_layout()
+plt.savefig("vae_prior_samples.png", dpi=150)
+
+# (4) Interpolation between two real, encoded digits: z = (1 - t) * mu_a + t * mu_b.
+#     Endpoints are "typical" digits: the example whose encoder mean is closest to its class median.
+idx = torch.randperm(len(mnist))[:10000]
+xs = torch.stack([mnist[i][0] for i in idx])  # (10000, 1, 28, 28)
+ys = torch.tensor([mnist[i][1] for i in idx])
+with torch.no_grad():
+    mus = torch.cat([model.encode(xs[i:i + 1000].to(device))[0].cpu()
+                     for i in range(0, len(xs), 1000)])  # encoder means, (10000, 2)
+
+
+def typical(digit):
+    members = torch.nonzero(ys == digit).squeeze(1)
+    m = mus[members]
+    return members[(m - m.median(0).values).norm(dim=1).argmin()].item()
+
+
+pairs = [(1, 0), (3, 7)]  # 1 -> 0 crosses the crowded centre; 3 -> 7 crosses left to right
+steps = 12
+t = torch.linspace(0, 1, steps).unsqueeze(1)
+gap = np.zeros((28, 6))  # white spacer between real digits and the decoded path
+
+fig = plt.figure(figsize=(15, 4.2 * len(pairs)))
+gs = fig.add_gridspec(len(pairs), 2, width_ratios=[1, 3.2])
+for r, (a, b) in enumerate(pairs):
+    ia, ib = typical(a), typical(b)
+    path = (1 - t) * mus[ia] + t * mus[ib]  # straight line in latent space
+    with torch.no_grad():
+        imgs = torch.sigmoid(model.decode(path.to(device))).cpu().numpy()
+
+    # Left: the path drawn over the latent scatter (same axes as the earlier scatter: z2 across, z1 up)
+    ax = fig.add_subplot(gs[r, 0])
+    ax.scatter(mus[:, 1], mus[:, 0], c=ys, cmap="tab10", s=2, alpha=0.3)
+    ax.plot(path[:, 1], path[:, 0], "k.-", lw=1.5, ms=6)
+    ax.set_xlabel("$z_2$");
+    ax.set_ylabel("$z_1$");
+    ax.set_title(f"latent path {a} → {b}")
+
+    # Right: real a | decoded steps | real b
+    strip = np.concatenate([xs[ia, 0].numpy(), gap] + [im[0] for im in imgs]
+                           + [gap, xs[ib, 0].numpy()], axis=1)
+    ax2 = fig.add_subplot(gs[r, 1])
+    ax2.imshow(strip, cmap="gray_r");
+    ax2.axis("off")
+    ax2.set_title(f"real {a}  |  decoded path ({steps} steps)  |  real {b}")
+
+plt.tight_layout()
+plt.savefig("vae_interpolation.png", dpi=150)
