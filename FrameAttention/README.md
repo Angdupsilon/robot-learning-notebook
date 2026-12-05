@@ -14,7 +14,7 @@ saw in training, and its dials form object tags.
 | file | what it does |
 |---|---|
 | `frame_gpt.py` | short Karpathy-style version, for reading (Tiny Shakespeare) |
-| `frame_attention.py` | the layer used in experiments (batched, one attention call per layer) |
+| `frame_attention.py` | the layers used in experiments: `FrameLayer` (frames and their update) and `FrameAttention` (attention that uses one), batched, one attention call per layer |
 | `model.py` | the transformer and the variants A, A_prime, B, C, D, E, K |
 | `tasks/` | data: synthetic shapes, boxes (text), CLEVRTex, MOVi-A, and the shared question generator |
 | `download_data.py` | **one command that downloads or generates every dataset** into `data/` |
@@ -24,7 +24,7 @@ saw in training, and its dials form object tags.
 | `run_stage1.sh`, `run_stage2.sh` | the full experiment grids |
 | `run_tune.sh`, `pick_tuning.py` | the learning-rate and step-budget sweep from `PREDICTIONS.md` |
 | `spark_setup.sh` | opens NVIDIA's PyTorch container on the DGX Spark |
-| `tests/` | 36 checks of the math and the pipeline |
+| `tests/` | 37 checks of the math and the pipeline |
 
 ## Variants
 
@@ -59,7 +59,7 @@ nothing reads.
 
 ```bash
 cd robot-learning-notebook/FrameAttention
-uv run --with pytest pytest tests -q          # 36 tests, about 1 minute (1 skips without scikit-learn)
+uv run --with pytest pytest tests -q          # 37 tests, about 1 minute (1 skips without scikit-learn)
 uv run python download_data.py --only shapes boxes tinyshakespeare
 uv run python train.py --task shapes --variant D --preset quick
 ```
@@ -71,7 +71,7 @@ Spark itself.
 ```bash
 git clone <your robot-learning-notebook repo> && cd robot-learning-notebook
 bash FrameAttention/spark_setup.sh            # prints the torch version and GPU, then gives a shell
-python -m pytest tests -q                     # inside the container: 36 tests
+python -m pytest tests -q                     # inside the container: 37 tests
 ```
 
 Files the container creates in `data/` and `runs/` are owned by root; run

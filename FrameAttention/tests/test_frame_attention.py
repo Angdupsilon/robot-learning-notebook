@@ -15,7 +15,7 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from frame_attention import (FrameAttention, Frames, KoPEAttention, KoPECoupling, hat, identity_frames,  # noqa: E402
+from frame_attention import (FrameAttention, FrameLayer, Frames, KoPEAttention, KoPECoupling, hat, identity_frames,  # noqa: E402
                              reorthonormalize, so3_exp, vee)
 
 
@@ -25,11 +25,11 @@ def layer(dtype=torch.float64, **kw):
     cfg.update(kw)
     L = FrameAttention(**cfg).to(dtype)
     with torch.no_grad():  # make every mechanism matter
-        if hasattr(L, "move"):
-            L.move.weight.normal_(0, 0.3)
+        if hasattr(L.frame, "move"):
+            L.frame.move.weight.normal_(0, 0.3)
         for name in ("sync_rate", "move_rate"):
-            if hasattr(L, name):
-                getattr(L, name).normal_(0, 0.5)
+            if hasattr(L.frame, name):
+                getattr(L.frame, name).normal_(0, 0.5)
     return L
 
 
@@ -40,7 +40,7 @@ def random_frames(B, H, N, a, b, dtype=torch.float64):
 def naive(L, h, frames, rope, fp, keep=None):
     """Explicit T_ij for every pair. keep: (B, N) bool key mask or None."""
     B, N, _ = h.shape
-    H, nf, nr, a, b, hd = L.H, L.nf, L.nr, L.a, L.b, L.hd
+    H, nf, nr, a, b, hd = L.H, L.nf, L.nr, L.frame.a, L.frame.b, L.hd
     q, k, v = L.qkv(h).view(B, N, 3, H, hd).permute(2, 0, 3, 1, 4)
     dials, gyros = frames
     G = torch.zeros(B, H, N, hd, hd, dtype=h.dtype)  # each token's full frame matrix
@@ -69,10 +69,10 @@ def naive(L, h, frames, rope, fp, keep=None):
     o = torch.einsum("bhij,bhijxz,bhjz->bhix", A, T, v)
     out = L.out(o.transpose(1, 2).reshape(B, N, H * hd))
 
-    m = L.move(h).view(B, N, H, a + 3 * b).transpose(1, 2)
+    m = L.frame.move(h).view(B, N, H, a + 3 * b).transpose(1, 2)
     theta, w = m[..., :a], m[..., a:].unflatten(-1, (b, 3))
-    Wr = A - L.repel * u
-    es, em = F.softplus(L.sync_rate), F.softplus(L.move_rate)
+    Wr = A - L.frame.repel * u
+    es, em = F.softplus(L.frame.sync_rate), F.softplus(L.frame.move_rate)
     dphi = dials.unsqueeze(-3) - dials.unsqueeze(-2)  # [i, j] = phi_j - phi_i
     new_d = (dials + es[:, :a].view(1, H, 1, a) * torch.einsum("bhij,bhija->bhia", Wr, torch.sin(dphi))
              + em[:, :a].view(1, H, 1, a) * torch.einsum("bhij,bhja->bhia", A, theta))
@@ -89,7 +89,7 @@ def test_fast_equals_naive_pairwise(masked):
     torch.manual_seed(1)
     B, N = 2, 7
     h, fp = torch.randn(B, N, 24, dtype=torch.float64), torch.randn(B, N, 5, dtype=torch.float64)
-    fr, rope = random_frames(B, L.H, N, L.a, L.b), torch.randn(1, 1, N, L.nr, dtype=torch.float64) * 3
+    fr, rope = random_frames(B, L.H, N, L.frame.a, L.frame.b), torch.randn(1, 1, N, L.nr, dtype=torch.float64) * 3
     keep = torch.ones(B, N, dtype=torch.bool)
     if masked:
         keep[0, -2:] = False
@@ -104,7 +104,7 @@ def test_identity_frames_no_rope_is_standard_attention():
     L = layer(fingerprint_dim=0)
     B, N = 2, 6
     h = torch.randn(B, N, 24, dtype=torch.float64)
-    fr = identity_frames(B, L.H, N, L.a, L.b)
+    fr = identity_frames(B, L.H, N, L.frame.a, L.frame.b)
     out, _ = L(h, Frames(fr.dials.double(), fr.gyros.double()))
     q, k, v = L.qkv(h).view(B, N, 3, L.H, L.hd).permute(2, 0, 3, 1, 4)
     ref = L.out(((q @ k.transpose(-1, -2) / math.sqrt(L.hd)).softmax(-1) @ v).transpose(1, 2).reshape(B, N, -1))
@@ -132,9 +132,9 @@ def test_moving_everything_together_changes_nothing():
     L = layer()
     B, N = 2, 6
     h, fp = torch.randn(B, N, 24, dtype=torch.float64), torch.randn(B, N, 5, dtype=torch.float64)
-    fr, rope = random_frames(B, L.H, N, L.a, L.b), torch.randn(1, 1, N, L.nr, dtype=torch.float64)
-    shift = torch.randn(1, L.H, 1, L.a, dtype=torch.float64)
-    P = so3_exp(torch.randn(1, L.H, 1, L.b, 3, dtype=torch.float64))
+    fr, rope = random_frames(B, L.H, N, L.frame.a, L.frame.b), torch.randn(1, 1, N, L.nr, dtype=torch.float64)
+    shift = torch.randn(1, L.H, 1, L.frame.a, dtype=torch.float64)
+    P = so3_exp(torch.randn(1, L.H, 1, L.frame.b, 3, dtype=torch.float64))
     out1, new1 = L(h, fr, rope, fp)
     out2, new2 = L(h, Frames(fr.dials + shift, P @ fr.gyros), rope, fp)
     assert torch.allclose(out1, out2, atol=1e-10)
@@ -146,7 +146,7 @@ def test_padding_tokens_do_not_leak():
     L = layer()
     B, N = 1, 8
     h, fp = torch.randn(B, N, 24, dtype=torch.float64), torch.randn(B, N, 5, dtype=torch.float64)
-    fr, rope = random_frames(B, L.H, N, L.a, L.b), torch.zeros(1, 1, N, L.nr, dtype=torch.float64)
+    fr, rope = random_frames(B, L.H, N, L.frame.a, L.frame.b), torch.zeros(1, 1, N, L.nr, dtype=torch.float64)
     keep = torch.ones(B, N, dtype=torch.bool)
     keep[:, 5:] = False
     h2 = h.clone()
@@ -163,14 +163,14 @@ def test_switching_forces_off(sync, moves):
     L = layer(use_sync=sync, use_moves=moves)
     B, N = 2, 5
     h, fp = torch.randn(B, N, 24, dtype=torch.float64), torch.randn(B, N, 5, dtype=torch.float64)
-    fr, rope = random_frames(B, L.H, N, L.a, L.b), torch.randn(1, 1, N, L.nr, dtype=torch.float64)
+    fr, rope = random_frames(B, L.H, N, L.frame.a, L.frame.b), torch.randn(1, 1, N, L.nr, dtype=torch.float64)
     full = layer()
     full.load_state_dict(L.state_dict(), strict=False)
     with torch.no_grad():  # the switched-off force has rate 0 in the full layer
         if not sync:
-            full.sync_rate.fill_(-60.0)
+            full.frame.sync_rate.fill_(-60.0)
         if not moves:
-            full.move_rate.fill_(-60.0)
+            full.frame.move_rate.fill_(-60.0)
     out, new = L(h, fr, rope, fp)
     out_f, new_f = full(h, fr, rope, fp)
     assert torch.allclose(out, out_f, atol=1e-12)
@@ -178,11 +178,30 @@ def test_switching_forces_off(sync, moves):
     assert torch.allclose(new.gyros, new_f.gyros, atol=1e-10)
 
 
+def test_frame_layer_works_with_any_attention():
+    """FrameLayer is separate from the attention: a hand-written softmax attention (no fused kernel,
+    no rope, no fingerprints) that uses it the same way gives FrameAttention's outputs and frames."""
+    L = layer(fingerprint_dim=0, n_rope=0, n_free=8)
+    fl = L.frame
+    B, N = 2, 6
+    h = torch.randn(B, N, 24, dtype=torch.float64)
+    fr = random_frames(B, L.H, N, fl.a, fl.b)
+    q, k, v = L.qkv(h).view(B, N, 3, L.H, L.hd).permute(2, 0, 3, 1, 4)
+    world = lambda x, inv=False: torch.cat((x[..., :L.nf], fl.rotate(x[..., L.nf:], fr, inv)), -1)
+    A = (world(q) @ world(k).transpose(-1, -2) / math.sqrt(L.hd)).softmax(-1)
+    o = world(A @ world(v), inv=True)
+    new = fl.update(A @ fl.messages(h, fr), fr)
+    out, new_ref = L(h, fr)
+    assert torch.allclose(L.out(o.transpose(1, 2).reshape(B, N, -1)), out, atol=1e-12)
+    assert torch.allclose(new.dials, new_ref.dials, atol=1e-12)
+    assert torch.allclose(new.gyros, new_ref.gyros, atol=1e-12)
+
+
 def test_bf16_autocast_keeps_frames_float32_and_rotations_exact():
     L = layer(dtype=torch.float32)
     B, N = 2, 6
     h, fp = torch.randn(B, N, 24), torch.randn(B, N, 5)
-    fr = random_frames(B, L.H, N, L.a, L.b, torch.float32)
+    fr = random_frames(B, L.H, N, L.frame.a, L.frame.b, torch.float32)
     rope = torch.randn(1, 1, N, L.nr)
     out32, new32 = L(h, fr, rope, fp)
     with torch.autocast("cpu", dtype=torch.bfloat16):
