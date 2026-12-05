@@ -37,9 +37,17 @@ Note that the tracking is done by purely teleporting the joint positions to the 
 
 ### Theoretical questions
 1. If you increase the width of the Lemniscate (increasing a), what issue can happen with the robot performing IK?
+
+    **Answer**: The Task Space maybe outside the Workspace
 2. What can happen if you change the dt parameter in IK?
+
+    **Answer**: dt is used to check how long it takes to check the status again. If dt is too long, it overshoots and gets marked as error despite the initial steps being correct. 
 3. We implemented a simple numerical IK solver. What are the advantages and disadvantages compared to an analytical IK solver?
+
+    **Answer**: Analytical - specific, fast, exact. Numerical - generalizable, easy implementation, can add secondary goals
 4. What are the limits of our IK solver compared to state-of-the-art IK solvers?
+
+    **Answer**: fixed step and damping
 
 The theoretical questions require only short and direct answers. Each question is expected to have a 1-sentence answer.
 
