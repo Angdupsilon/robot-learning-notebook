@@ -64,18 +64,17 @@ hypotheses:
       Two-way interface (user design, 2026-12-10). The self-model reports a capability vector to the policy:
       reach, height range, learned joint limits. The policy is trained with random capability vectors (no body)
       so it re-plans for weaker arms. Compare no / learned / true capabilities on tasks with out-of-reach goals.
-    status: queued   # user: start only after H4 and H6 have finished
+    status: queued   # user: waits for the fixed H4
     priority: high
     parent: H4
-    start_after: [H4, H6]
+    start_after: [H4]
   - id: H2b
     statement: >
       H2 variant with automatic change detection (user design, 2026-12-10). Nobody tells the robot its body
       changed: it must notice from the prediction-vs-camera error and re-babble, then recover as in H2.
-    status: queued   # user: start only after H4 and H6 have finished
+    status: queued   # user (updated): may start now; runs on icic-p7560
     priority: high
     parent: H2
-    start_after: [H4, H6]
 
   - id: H6
     statement: >
@@ -110,9 +109,9 @@ runs_in_flight:
   - {id: H4, cmd: "run.py prep, then 0:8 and 8:16", out: "data/h4_shared_policy_*.csv"}
   - {id: H8, cmd: "run.py 0:5 and 5:10", out: "data/h8_camera_*.csv"}
 
-queue:   # in order; do not start before H4 and H6 have finished (user, 2026-12-10)
-  - H5    # two-way interface: capability vector
-  - H2b   # automatic body-change detection
+queue:   # (user, updated 2026-12-10)
+  - H2b   # automatic body-change detection: may start now (does not depend on H4); runs on icic-p7560
+  - H5    # two-way interface: waits for the fixed H4
   # no real-VLA work: the user will plan the VLA test
 
 parked: []   # H4 dev notes moved to research-log entry 16; H4 launched
@@ -145,9 +144,19 @@ compute:
     how: "Claude Code session 'icic-p7560-warm-wilkinson' reached over Remote Control (SendMessage); visible only when Remote Control is on in this session"
     env: "venv with torch + numpy (CPU), repo cloned from GitHub main"
     role: "extra CPU compute; runs locked code only, never edits or pushes; sends CSVs/logs back by message, committed from the Mac"
-    jobs: ["H6 run.py 0:10 and 10:20 sent 2026-12-10 (main @ 5e219123; H6 code = 9d3c76f3)",
-           "H6 DONE 2026-12-10: results received by message, checked (L0 matches H1 per arm, r=0.997), committed from the Mac",
-           "H6 split widened (user: Franka idle): + run.py 6:10 and 16:20; 0:10 stops after arm 5, 10:20 after arm 15. Merge: union of 4 CSVs, drop duplicate (arm, level, method) rows keeping the 06-10 / 16-20 copy"]
+    rules: >
+      (user, 2026-12-10) It drives the Franka: before EACH job confirm with the user or the remote session that the
+      Franka is idle; run at nice 19. Protocol committed (locked) first; push main to origin only to ship new locked
+      code (standing approval). Remote runs locked code only, results come back by message, commit only from the Mac.
+      Keep MuJoCo/rendering work (H8) on the Mac.
+    jobs:
+      - {id: H6, status: done, code: 9d3c76f3, sent: 2026-12-10, workers: "0:10, 10:20, then 6:10, 16:20 (early stop at arm 5 / 15)",
+         result: "received by message, checked (L0 = H1 per arm, r=0.997), committed bbe2d31c"}
+    remote_queue:   # user's order, 2026-12-10
+      - "H4 re-run after A2: split 4 ways, 2 Mac workers + 2 remote"
+      - "H2b change detection: lock draft protocol, run remote (may start now)"
+      - "Calibration baseline (new protocol): classical DH calibration from the nominal URDF on H2 and H6 setups vs learned chain"
+      - "Exploratory: H6 residual + last-motion-direction input; H2 fine-tune with sparse-change prior"
     h6_env_note: >
       Linux robot PC (i7-11800H, 16 threads) that also drives the Franka. venv failed (no python3-venv, needs sudo),
       so it uses conda env ~/miniconda3/envs/lerobot: torch 2.15.0+cu132 on CPU, numpy 2.2.6 (Mac: torch 2.12, numpy 2.4).

@@ -1,0 +1,18 @@
+task policy 60s
+demos arm 300: expert success 0.85
+demos arm 301: expert success 0.80
+demos arm 302: expert success 0.93
+demos arm 303: expert success 0.88
+demos arm 304: expert success 0.78
+demos arm 305: expert success 0.75
+demos arm 306: expert success 0.80
+demos arm 307: expert success 0.95
+demos arm 308: expert success 0.97
+demos arm 309: expert success 0.68
+demos arm 310: expert success 0.28
+demos arm 311: expert success 0.80
+demos arm 312: expert success 0.90
+demos arm 313: expert success 0.88
+demos arm 314: expert success 0.85
+demos arm 315: expert success 0.93
+monolithic trained on 96000 samples, final loss 0.2585

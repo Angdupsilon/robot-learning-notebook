@@ -1,0 +1,7 @@
+demos collected 752s
+V0 all steps, 16 arms: 96000 samples, loss 0.285, success on [300, 301, 302, 303] = [0. 0. 0. 0.]  (192s)
+V1 active only, 16 arms: 47580 samples, loss 0.270, success on [300, 301, 302, 303] = [0. 0. 0. 0.]  (204s)
+V2 active only, arm 300 only: 2640 samples, loss 0.100, success on [300] = [0.]  (224s)
+V3 active only, 16 arms, body-conditioned: 47580 samples, loss 0.253, success on [300, 301, 302, 303] = [0. 0. 0. 0.]  (240s)
+
+[exited with code 0]

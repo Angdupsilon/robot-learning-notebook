@@ -3,3 +3,5 @@
 # Model checkpoints stay local.
 data/*.pt
 MUJOCO_LOG.TXT
+# Locked checkpoints that remote workers must share are committed explicitly.
+!data/h4_task_policy.pt

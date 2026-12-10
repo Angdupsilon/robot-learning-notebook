@@ -1,0 +1,4 @@
+arm,n,condition,success,obj_goal_err_mm_med
+108,5,true_fk,0.15,339.8
+108,5,monolithic,0.0,592.0
+108,5,chain_5min,0.1,278.7

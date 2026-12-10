@@ -33,3 +33,40 @@ Reference conditions keep the true joint limits; learned conditions keep the bab
   added or replaced.
 
 The monolithic baseline is handled in A2.
+
+## A2 — the monolithic baseline is reported as not working (2026-12-10, before the re-run)
+
+Raised by the user from the partial run: `monolithic_train` was 0% on its own training arms, while prediction 3 requires
+≥ 60% ("the failure is transfer, not learning"). The user's instruction: diagnose and fix, or report it as not working,
+and never claim "monolithic fails to transfer".
+
+**Diagnosis** (exploratory; `code/diag_monolithic_offline.py`, `code/diag_monolithic.py`,
+output in `results/monolithic_diagnosis.txt`; training arms 300–315 only, no test arm was touched):
+
+- The expert is fine: on arm 300 the true-FK interface succeeds on 90% of tasks.
+- The gripper is not the problem: offline close/open accuracy is 1.00.
+- The action scale is not the problem: labels have RMS 0.065 rad/step, well inside the ±0.15 clamp.
+- Offline fit is poor: dq RMSE 0.031 rad vs label RMS 0.065 on the training data itself. In closed loop the arm never
+  comes within the grasp radius (median closest approach 148 mm), so the object never moves.
+- Four retrained variants all get **0% on their own training arms**:
+  V0 the original data (all 150 steps, 16 arms); V1 only steps before release (the recorder had also logged ~2/3
+  frozen post-release steps); V2 active steps of a **single arm**, tested on that arm; V3 active steps, 16 arms, plus
+  a body description (DH parameters, joint limits, tool), GET-Zero style.
+
+V2 rules out body averaging and padding, V1 rules out the recording issue, V3 rules out missing body identity. What
+remains is that per-step joint-space behaviour cloning of this expert does not work at this scale. A likely reason (not
+tested): the expert's joint actions come from IK on a committed plan, so the same state can map to different joint
+motions (IK branches, plan history), and an MSE regressor averages them.
+
+**Decision.**
+
+- The monolithic baseline is reported as **not working**. Prediction 3 is **not tested**: no statement about how a
+  monolithic policy transfers is made from H4.
+- The `monolithic` and `monolithic_train` conditions are removed from the re-run. The removed code is in commit
+  b78f775f (`run.py`).
+- A stronger joint-space baseline (DAgger, action chunking, a diffusion policy) is out of scope here. It goes in Open
+  Questions.
+
+**Re-run** (amendments A1 + A2 together): test arms 100–115, split `0:4`, `4:8` (Mac) and `8:12`, `12:16`
+(icic-p7560). Every worker uses the committed task-policy checkpoint `data/h4_task_policy.pt`
+(sha256 4566a8c6…b96e, trained by `run.py prep` before A1; A1 and A2 do not touch the policy), so `prep` is not re-run.

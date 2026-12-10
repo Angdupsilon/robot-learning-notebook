@@ -1,0 +1,11 @@
+arm,n,condition,success,obj_goal_err_mm_med
+300,5,monolithic_train,0.0,442.4
+301,5,monolithic_train,0.0,260.0
+302,7,monolithic_train,0.0,332.8
+303,6,monolithic_train,0.0,373.5
+100,7,true_fk,0.875,2.1
+100,7,monolithic,0.0,318.5
+100,7,chain_5min,0.9,1.5
+100,7,chain_1min,0.975,2.8
+100,7,mlp_5min,0.0,318.5
+100,7,tool:true_new,0.85,2.6
