@@ -2,3 +2,4 @@
 !data/
 # Model checkpoints stay local.
 data/*.pt
+MUJOCO_LOG.TXT
