@@ -61,6 +61,10 @@ user; this project does not start it.
 - **H7 (14–15 arms, interim):** pose-task success, locked / exploratory: true FK 98/88, explicit pose (chain)
   98/88, latent → chain (exploratory interface) 95/75, explicit xyz 65/32, latent with black-box decoder 0/0
   (20-min decoder 4%). Reach: all explicit 96–100%, latent black-box 4–5%. Leak probe passes.
+- **H6 (final, 20 arms):** with gravity sag and backlash the URDF omits, the learned chain + small residual beats the
+  perfect-geometry URDF on 19/20 arms at L2 and 20/20 at L3 (1.18 vs 1.69%, 2.25 vs 3.36%). It stays ~1.9× above an
+  oracle that knows the imperfections: backlash is direction-dependent and the residual sees only joint angles. At
+  L0 the residual costs +0.03 points.
 - **H4 dev:** with a body-agnostic shared policy (chooses waypoint among scene points + open/close), the
   true-URDF pick-and-place ceiling is 87–92% on 5–6 joint arms (a 4-joint arm 57%: script/workspace mismatch).
 
@@ -94,7 +98,7 @@ user; this project does not start it.
 
 ## Open Questions
 
-- Model-class mismatch (H6, running): does chain + residual beat the nominal URDF under sag and backlash?
+- Backlash: add the last motion direction to the residual's input (H6 floor is ~1.9× oracle).
 - Does the full pipeline (frozen policy + learned self-model) match the URDF on pick-and-place (H4, running)?
 - **Vision (H8, running):** does the chain fit survive a real arm model (MuJoCo SO-100, PD control under gravity)
   seen only through an RGB-D camera? Pilot: 1.26 mm (0.32% of reach) vs MLP 18 mm. Bridge to the real SO-101 / Franka.

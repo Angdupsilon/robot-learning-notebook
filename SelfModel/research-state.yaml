@@ -81,7 +81,7 @@ hypotheses:
     statement: >
       Under gravity sag and backlash (outside the chain model class), a learned chain + small
       residual MLP beats the nominal hand-written URDF at moderate-to-high imperfection.
-    status: running   # protocol locked 9d3c76f3; on icic-p7560, 4 workers
+    status: supported   # final 20 arms (icic-p7560): P1, P2 supported (hybrid < URDF 19/20 at L2, 20/20 at L3); P3 holds L1-L3 not L0; P4 not strictly (residual +0.03 pts at L0)
     priority: high
     parent: H1
 
@@ -107,7 +107,6 @@ hypotheses:
     parent: H1
 
 runs_in_flight:
-  - {id: H6, cmd: "run.py 0:10 and 10:20 on icic-p7560 (sent 2026-12-10, awaiting results by message)", out: "data/h6_mismatch_*.csv"}
   - {id: H4, cmd: "run.py prep, then 0:8 and 8:16", out: "data/h4_shared_policy_*.csv"}
   - {id: H8, cmd: "run.py 0:5 and 5:10", out: "data/h8_camera_*.csv"}
 
@@ -147,6 +146,7 @@ compute:
     env: "venv with torch + numpy (CPU), repo cloned from GitHub main"
     role: "extra CPU compute; runs locked code only, never edits or pushes; sends CSVs/logs back by message, committed from the Mac"
     jobs: ["H6 run.py 0:10 and 10:20 sent 2026-12-10 (main @ 5e219123; H6 code = 9d3c76f3)",
+           "H6 DONE 2026-12-10: results received by message, checked (L0 matches H1 per arm, r=0.997), committed from the Mac",
            "H6 split widened (user: Franka idle): + run.py 6:10 and 16:20; 0:10 stops after arm 5, 10:20 after arm 15. Merge: union of 4 CSVs, drop duplicate (arm, level, method) rows keeping the 06-10 / 16-20 copy"]
     h6_env_note: >
       Linux robot PC (i7-11800H, 16 threads) that also drives the Franka. venv failed (no python3-venv, needs sudo),
