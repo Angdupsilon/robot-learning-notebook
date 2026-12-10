@@ -319,3 +319,86 @@ def train_chain_self_model(q, x, R: int = 16, steps: int = 1500, lr: float = 2e-
         model.best = int(full.argmin())
         model.train_rmse = float(full.min().sqrt())
     return model.eval()
+
+
+# ---------------------------------------------------------------- unmodelled effects (H6)
+@dataclass
+class Imperfect:
+    """Wraps an Arm with effects a DH chain cannot express.
+
+    sag: gravity-like deflection (rad) of each joint, varying with the configuration of the chain above it.
+    backlash: dead band (rad); the joint lags the motor by backlash/2 opposite to the last motion direction.
+    """
+    arm: Arm
+    sag: float = 0.0
+    backlash: float = 0.0
+
+    def __getattr__(self, k):                 # lo, hi, n, reach, sample_q ... come from the arm
+        return getattr(self.arm, k)
+
+    def q_eff(self, q: torch.Tensor, direction: torch.Tensor | None = None) -> torch.Tensor:
+        cum = torch.cumsum(q, dim=-1)
+        lever = torch.as_tensor(np.cumsum(np.hypot(self.arm.a, self.arm.d)[::-1])[::-1].copy(),
+                                dtype=q.dtype) / self.arm.reach
+        qe = q + self.sag * torch.cos(cum) * lever
+        if direction is not None and self.backlash > 0:
+            qe = qe - 0.5 * self.backlash * direction
+        return qe
+
+    def fk(self, q: torch.Tensor, direction: torch.Tensor | None = None) -> torch.Tensor:
+        return self.arm.fk(self.q_eff(q, direction))
+
+
+def babble_imperfect(body: Imperfect, minutes: float, rng: np.random.Generator, noise_m: float = 0.002):
+    """Same random walk as `babble`, but observations go through the unmodelled effects."""
+    q, _ = babble(body.arm, minutes, rng, noise_m=0.0)
+    dq = torch.diff(q, dim=0, prepend=q[:1])
+    direction = torch.sign(dq)
+    with torch.no_grad():
+        x = body.fk(q, direction)
+    return q, x + noise_m * torch.randn_like(x)
+
+
+def execute_imperfect(body: Imperfect, q: torch.Tensor, targets: torch.Tensor, seed: int = 0) -> np.ndarray:
+    """Execute with an unknown approach direction per joint (random sign)."""
+    lo = torch.as_tensor(body.lo, dtype=torch.float32)
+    hi = torch.as_tensor(body.hi, dtype=torch.float32)
+    g = torch.Generator().manual_seed(seed)
+    direction = torch.randint(0, 2, q.shape, generator=g).float() * 2 - 1
+    with torch.no_grad():
+        return (body.fk(q.clamp(lo, hi), direction) - targets).norm(dim=-1).numpy()
+
+
+class ResidualSelfModel(nn.Module):
+    """Learned chain (global structure) + small MLP residual (unmodelled smooth effects)."""
+
+    def __init__(self, chain: ChainSelfModel, n: int, width: int = 128):
+        super().__init__()
+        self.chain = chain
+        self.res = nn.Sequential(nn.Linear(2 * n, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU(),
+                                 nn.Linear(width, 3))
+        nn.init.zeros_(self.res[-1].weight)
+        nn.init.zeros_(self.res[-1].bias)
+
+    def forward(self, q):
+        return self.chain(q) + self.res(feat(q))
+
+
+def train_residual(chain: ChainSelfModel, q, x, steps: int = 1500, lr: float = 1e-3, wd: float = 1e-3,
+                   seed: int = 0) -> ResidualSelfModel:
+    """Freeze the chain, fit the residual to what the chain leaves unexplained."""
+    torch.manual_seed(seed)
+    for p in chain.parameters():
+        p.requires_grad_(False)
+    m = ResidualSelfModel(chain, q.shape[1])
+    opt = torch.optim.AdamW(m.res.parameters(), lr=lr, weight_decay=wd)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
+    N = q.shape[0]
+    for _ in range(steps):
+        idx = torch.randint(0, N, (min(512, N),))
+        loss = ((m(q[idx]) - x[idx]) ** 2).sum(-1).mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        sched.step()
+    return m.eval()
