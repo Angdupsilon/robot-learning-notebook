@@ -34,20 +34,30 @@ def expert(ee, obj, goal, holding):
 
 
 def policy_input(ee, obj, goal, holding):
-    return torch.cat([ee, obj - ee, goal - ee, holding.float()[:, None]], -1)
+    do, dg = obj - ee, goal - ee
+    dist = torch.stack([do.norm(dim=-1), do[:, :2].norm(dim=-1), dg.norm(dim=-1), dg[:, :2].norm(dim=-1)], -1)
+    return torch.cat([ee, do / 0.1, dg / 0.1, dist / 0.01, holding.float()[:, None]], -1)
 
 
 class TaskPolicy(nn.Module):
-    """The frozen shared policy: task-space state -> (waypoint, close). Never sees a body."""
+    """The frozen shared policy: task-space state -> (waypoint, close). Never sees a body.
+
+    Intent is structured: the waypoint is the seen object (or goal, when holding), either at it or HOVER above
+    it. The network outputs two logits: hover-vs-at and close-vs-open."""
 
     def __init__(self, width=256):
         super().__init__()
-        self.net = nn.Sequential(nn.Linear(10, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU(),
-                                 nn.Linear(width, width), nn.SiLU(), nn.Linear(width, 4))
+        self.net = nn.Sequential(nn.Linear(14, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU(),
+                                 nn.Linear(width, width), nn.SiLU(), nn.Linear(width, 2))
+
+    def logits(self, ee, obj, goal, holding):
+        return self.net(policy_input(ee, obj, goal, holding))
 
     def forward(self, ee, obj, goal, holding):
-        out = self.net(policy_input(ee, obj, goal, holding))
-        return ee + out[:, :3], out[:, 3] > 0
+        out = self.logits(ee, obj, goal, holding)
+        anchor = torch.where(holding[:, None], goal, obj)
+        hover = (out[:, 0] > 0).float()[:, None]
+        return anchor + hover * torch.tensor([0.0, 0.0, HOVER]), out[:, 1] > 0
 
 
 def _task_batch(B, g):
@@ -57,7 +67,7 @@ def _task_batch(B, g):
     holding = torch.rand(B, generator=g) < 0.5
     anchor = torch.where(holding[:, None], goal, obj)
     u = torch.rand(B, 1, generator=g)
-    scale = torch.where(u < 0.3, 0.004, torch.where(u < 0.6, 0.03, 0.4))   # tight / near / broad
+    scale = torch.where(u < 0.3, 0.004, torch.where(u < 0.6, 0.015, torch.where(u < 0.8, 0.05, 0.4)))
     ee = anchor + torch.randn(B, 3, generator=g) * scale
     ee[:, 2] += torch.where(torch.rand(B, generator=g) < 0.3, HOVER, 0.0)
     obj_in = torch.where(holding[:, None], ee, obj)    # a held object moves with the tool
@@ -74,9 +84,10 @@ def train_task_policy(steps=6000, B=4096, seed=0):
     for _ in range(steps):
         ee, obj, goal, holding = _task_batch(B, g)
         tgt_t, close_t = expert(ee, obj, goal, holding)
-        out = pol.net(policy_input(ee, obj, goal, holding))
-        loss = (((out[:, :3] - (tgt_t - ee)) ** 2).sum(-1) / 0.01 ** 2).clamp_max(1e4).mean() * 1e-2 \
-            + nn.functional.binary_cross_entropy_with_logits(out[:, 3], close_t.float())
+        hover_t = ((tgt_t - torch.where(holding[:, None], goal, obj)).norm(dim=-1) > 1e-6).float()
+        out = pol.logits(ee, obj, goal, holding)
+        loss = nn.functional.binary_cross_entropy_with_logits(out[:, 0], hover_t) \
+            + nn.functional.binary_cross_entropy_with_logits(out[:, 1], close_t.float())
         opt.zero_grad()
         loss.backward()
         opt.step()
@@ -163,6 +174,9 @@ class WaypointInterface:
         self.q_mem, self.x_mem, self.max_dq, self.bias = q_mem, x_mem, max_dq, bias_correct
         self.t, self.q_star, self.last_tgt = 0, None, None
         self.n_rand, self.g = n_rand, torch.Generator().manual_seed(seed)
+        self.esc_tol, self.esc_restarts, self.esc_iters = 0.005, 32, 300
+        self.cart_step = 0.02
+        self.plan = self.plan_tgt = self.plan_on = None
 
     def _solve(self, q, tgt, iters):
         inits = [q[:, None], self.q_star[:, None]] if self.q_star is not None else [q[:, None]]
@@ -173,21 +187,54 @@ class WaypointInterface:
             u = torch.rand(q.shape[0], self.n_rand, q.shape[1], generator=self.g)
             inits.append(self.lo + (self.hi - self.lo) * u)
         init = torch.cat(inits, 1).clamp(self.lo + 1e-3, self.hi - 1e-3)
-        return gradient_ik(self.fk, self.lo, self.hi, tgt, init_q=init, steps=iters, lr=0.05, prefer=q)
+        sol = gradient_ik(self.fk, self.lo, self.hi, tgt, init_q=init, steps=iters, lr=0.05, prefer=q)
+        # escalate: where the self-model says the solution still misses by > esc_tol, retry with many restarts
+        with torch.no_grad():
+            miss = (self.fk(sol) - tgt).norm(dim=-1) > self.esc_tol
+        if miss.any():
+            m = miss.nonzero().flatten()
+            u = torch.rand(len(m), self.esc_restarts, q.shape[1], generator=self.g)
+            init2 = torch.cat([sol[m, None], self.lo + (self.hi - self.lo) * u], 1).clamp(self.lo + 1e-3,
+                                                                                         self.hi - 1e-3)
+            sol2 = gradient_ik(self.fk, self.lo, self.hi, tgt[m], init_q=init2, steps=self.esc_iters, lr=0.05,
+                               prefer=q[m])
+            sol = sol.clone()
+            sol[m] = sol2
+        return sol
 
     def __call__(self, q, ee_seen, obj_seen, goal, holding):
         with torch.no_grad():
             tgt, close = self.policy(ee_seen, torch.where(holding[:, None], ee_seen, obj_seen), goal, holding)
+            x_now = self.fk(q)
             if self.bias:
-                tgt = tgt - (ee_seen - self.fk(q))
-        jump = self.last_tgt is None or bool(((tgt - self.last_tgt).norm(dim=-1) > 0.01).any())
-        if self.q_star is None or jump:
-            self.q_star = self._solve(q, tgt, 4 * self.iters)
-        elif self.t % self.every == 0:
-            self.q_star = self._solve(q, tgt, self.iters)
-        self.last_tgt = tgt
+                tgt = tgt - (ee_seen - x_now)
+            # Cartesian interpolation: next sub-target at most cart_step along the straight line to the waypoint
+            delta = tgt - x_now
+            sub = x_now + delta * (self.cart_step / delta.norm(dim=-1, keepdim=True).clamp_min(self.cart_step))
+        q_sub = gradient_ik(self.fk, self.lo, self.hi, sub, init_q=q[:, None], steps=40, lr=0.05)
+        E = q.shape[0]
+        if self.plan is None:
+            self.plan = q.clone()
+            self.plan_tgt = torch.full((E, 3), float("inf"))
+            self.plan_on = torch.zeros(E, dtype=torch.bool)
+        with torch.no_grad():
+            miss = (self.fk(q_sub) - sub).norm(dim=-1) > 0.003
+            moved = (tgt - self.plan_tgt).norm(dim=-1) > 0.01
+            arrived = (x_now - tgt).norm(dim=-1) < 0.005
+        # a committed global plan stays active until its waypoint is reached or the waypoint changes
+        self.plan_on = self.plan_on & ~moved & ~arrived
+        need = miss & ~self.plan_on
+        if need.any():
+            m = need.nonzero().flatten()
+            saved = self.q_star
+            self.q_star = None
+            self.plan[m] = self._solve(q[m], tgt[m], 4 * self.iters)
+            self.q_star = saved
+            self.plan_tgt[m] = tgt[m]
+            self.plan_on[m] = True
+        q_sub = torch.where(self.plan_on[:, None], self.plan, q_sub)
         self.t += 1
-        dq = (self.q_star - q).clamp(-self.max_dq, self.max_dq)
+        dq = (q_sub - q).clamp(-self.max_dq, self.max_dq)
         return dq, close
 
 

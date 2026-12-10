@@ -87,7 +87,7 @@ hypotheses:
 runs_in_flight:
   - {id: H1, cmd: "experiments/h1-babbling-budget/code/run.py 20", out: data/h1_budget.csv}
   - {id: H2, cmd: "run.py 0:10 and 10:20", out: "data/h2_body_change_*.csv"}
-  - {id: H6, cmd: "run.py 0:10 and 10:20 (NOT STARTED)", out: "data/h6_mismatch_*.csv"}
+  - {id: H6, cmd: "run.py 0:10 and 10:20 on icic-p7560 (sent 2026-12-10, awaiting results by message)", out: "data/h6_mismatch_*.csv"}
   - {id: H7, cmd: "run.py locked ; run.py expl", out: "data/h7_{locked,expl}.csv + results/leak_*.json"}
 
 parked:
@@ -116,6 +116,15 @@ compute:
   local: "Apple M5, 16 GB, CPU/MPS"
   python: "ethz-course-2026/mujoco/bin/python (mujoco 3.5, torch 2.12, numpy 2.4)"
   remote: "spark1/spark2 DGX Spark over Tailscale (not used yet)"
+  icic-p7560:
+    how: "Claude Code session 'icic-p7560-warm-wilkinson' reached over Remote Control (SendMessage); visible only when Remote Control is on in this session"
+    env: "venv with torch + numpy (CPU), repo cloned from GitHub main"
+    role: "extra CPU compute; runs locked code only, never edits or pushes; sends CSVs/logs back by message, committed from the Mac"
+    jobs: ["H6 run.py 0:10 and 10:20 sent 2026-12-10 (main @ 5e219123; H6 code = 9d3c76f3)"]
+    h6_env_note: >
+      Linux robot PC (i7-11800H, 16 threads) that also drives the Franka. venv failed (no python3-venv, needs sudo),
+      so it uses conda env ~/miniconda3/envs/lerobot: torch 2.15.0+cu132 on CPU, numpy 2.2.6 (Mac: torch 2.12, numpy 2.4).
+      Workers at nice 19, OMP_NUM_THREADS=3; the user may stop them for robot runs.
 
 workspace:
   findings: "findings.md"
