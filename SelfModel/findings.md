@@ -34,6 +34,20 @@ compiles it from the URDF. KITE builds the decoder from the kinematic model. CIA
 still needs demos. Our difference, learned from exploration and updating on body change, is exactly what H2 and
 H6 measure.
 
+## Main Limitation
+
+**H4 tests the interface, not whether a real VLA's output transfers.** The H4 policy is scripted (BC of a
+scripted expert on free-floating tool states) and body-agnostic by construction, so it never faces what a
+real VLA would:
+- a **visual embodiment gap**: a VLA sees the robot's own body in its images, and a different arm changes its input;
+- **controller-coupled intent**: a VLA's actions are learned together with the controller of the robots it was
+  trained on, so its "task-space intent" may not mean the same thing through a different interface;
+- **infeasible commands**: a VLA can ask for motions a given body cannot make.
+
+Positive H4 results therefore show that a learned self-model can stand in for the URDF under a task-space
+policy, not that existing VLA outputs can be routed through it. The real-VLA test is planned separately by the
+user; this project does not start it.
+
 ## Key Results
 
 - **H1 (19 arms, interim):** median reach error, % of reach. Learned chain 10.4 / 4.4 / 0.76 / 0.17 / 0.12 /
@@ -78,10 +92,12 @@ H6 measure.
 
 - Model-class mismatch (H6, running): does chain + residual beat the nominal URDF under sag and backlash?
 - Does the full pipeline (frozen policy + learned self-model) match the URDF on pick-and-place (H4, running)?
-- **Vision (next):** self-observation here is an idealised 3D tracker. Does the chain fit survive keypoints detected
-  in rendered images (MuJoCo, SO-100 model)? This is the bridge to the real SO-101 / Franka.
+- **Vision (H8, running):** does the chain fit survive a real arm model (MuJoCo SO-100, PD control under gravity)
+  seen only through an RGB-D camera? Pilot: 1.26 mm (0.32% of reach) vs MLP 18 mm. Bridge to the real SO-101 / Franka.
+- **Queued after H4 and H6 (user designs):** H5, a two-way interface where the self-model reports reach, height
+  range and learned joint limits, and a policy trained on random capability vectors re-plans for weaker arms;
+  H2b, automatic change detection from prediction-vs-camera error, then re-babbling.
 - Babbling budget: can an amortised encoder (babbling context → chain parameters) cut 60 s toward CIALLO's 10 s?
-- Capability summary (H5): does reporting learned reach/limits let the policy change strategy?
 - Bodies a serial chain cannot express (parallel linkages, soft, mobile bases): where does the structure prior
   break, and is a hybrid (chain + Jacobian-field residual) enough?
 

@@ -1,9 +1,11 @@
 """Kinematic pick-and-place through a self-model interface (H4).
 
 The shared policy only ever sees task space: tool position, object, goal, gripper state. It outputs a tool
-displacement (<= 2 cm) and a gripper command. The interface (a self-model) turns that displacement into joint
-commands with damped least squares on the self-model's Jacobian. The world is kinematic: closing the gripper
-within GRASP_R of the object attaches it to the true tool point; opening releases it.
+*waypoint* (a scene point: the object or goal, optionally HOVER above it) and a gripper command. The interface
+(`WaypointInterface`, built on a self-model) turns the waypoint into joint commands: Cartesian sub-targets at most
+2 cm apart, IK through the self-model (seeded from remembered poses, branch-consistent, with a committed global
+plan when the straight line is blocked), and a per-step joint-change clamp. The world is kinematic: closing the
+gripper within GRASP_R of the object attaches it to the true tool point; opening releases it.
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ import torch.nn as nn
 
 from arms import Arm, gradient_ik, reach_error
 
-STEP = 0.02       # max tool displacement per step (m)
+STEP = 0.02       # unused: left from the earlier displacement-output policy (interface uses cart_step)
 GRASP_R = 0.012   # grasp radius (m)
 SUCCESS_R = 0.015 # object-to-goal distance for success (m)
 HOVER = 0.05      # approach height (m)
