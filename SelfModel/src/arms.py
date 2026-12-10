@@ -186,11 +186,14 @@ def nearest_inits(q_mem: torch.Tensor, x_mem: torch.Tensor, targets: torch.Tenso
 
 
 def gradient_ik(fk, lo, hi, targets: torch.Tensor, restarts: int = 8, steps: int = 300,
-                lr: float = 0.05, seed: int = 0, init_q: torch.Tensor | None = None) -> torch.Tensor:
+                lr: float = 0.05, seed: int = 0, init_q: torch.Tensor | None = None,
+                prefer: torch.Tensor | None = None, tol: float = 0.002) -> torch.Tensor:
     """Solve fk(q) ~= target for each target. fk: (B,n)->(B,3) differentiable.
 
     q is parameterised through a sigmoid into [lo, hi]. init_q (T, restarts, n) seeds the
-    restarts (e.g. from remembered babbling); otherwise uniform random. Returns best q (T, n)."""
+    restarts (e.g. from remembered babbling); otherwise uniform random. Returns best q (T, n).
+    With `prefer` (T, n), among restarts within `tol` (m) of the best error, return the one closest to
+    `prefer` in joint space (keeps a controller on one IK branch)."""
     g = torch.Generator().manual_seed(seed)
     lo_t, hi_t = torch.as_tensor(lo, dtype=torch.float32), torch.as_tensor(hi, dtype=torch.float32)
     T, n = targets.shape[0], len(lo)
@@ -211,7 +214,13 @@ def gradient_ik(fk, lo, hi, targets: torch.Tensor, restarts: int = 8, steps: int
     with torch.no_grad():
         q = lo_t + (hi_t - lo_t) * torch.sigmoid(z)
         err = ((fk(q) - tgt) ** 2).sum(-1).view(T, restarts)
-        best = err.argmin(1)
+        if prefer is not None:
+            e = err.sqrt()
+            ok = e <= e.min(1, keepdim=True).values + tol
+            dist = (q.view(T, restarts, n) - prefer[:, None]).abs().sum(-1)
+            best = torch.where(ok, dist, torch.full_like(dist, float("inf"))).argmin(1)
+        else:
+            best = err.argmin(1)
         return q.view(T, restarts, n)[torch.arange(T), best]
 
 

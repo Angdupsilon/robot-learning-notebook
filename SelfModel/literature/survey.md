@@ -31,11 +31,24 @@ Bootstrap pass, 2026-12-10. One entry per paper: what it does, and where it sits
 - **Relation:** self-model from exploration, damage recovery. No shared policy across bodies.
 - https://arxiv.org/abs/2111.06389
 
+### EXSM: A Compiled Physical Self-Model Framework for Embodied Foundation Models (Gu & Yan, arXiv 2612.14455, 9 Dec 2026)
+- A typed self-model **compiled from the URDF** + physics law library + controller config; port-Hamiltonian forward model; online posterior over body/world parameters during deployment. A 6.4M flow-matching encoder fills values the sources leave open (pretrained on descriptions + randomized bodies).
+- The self-model replaces the input side (proprio, embodiment index) and output side (IK / joint readout) of **six frozen VLAs / world-action models** (0.9B–7.67B). Zero-shot onboarding, no target demos.
+- MuJoCo: trains on 7 arms (SO-ARM101, Kinova Gen3, iiwa, OpenMANIPULATOR-X, WidowX, Niryo, CR5), holds out FR3, UR5e; also Go2, Crazyflie, Allegro. Physical SO-ARM101 for effort channel only.
+- Body changes: grasp = mode switch adding mass; joint jam flagged as an "unknown-event" token; slow drift via forgetting factor. No tool-swap / link-change evaluation in the part read.
+- **Relation: the closest paper to ours, posted the day before this project started.** Same interface idea (self-model between body and frozen foundation policy). The difference is exactly our claim: theirs starts from the URDF; ours is learned from the robot's own motion. Our H2 (link change, tool, lock) and H6 (sag/backlash a URDF ignores) are the experiments that separate the two. Must cite and compare; consider EXSM-style "URDF + online posterior" as a third baseline.
+- https://arxiv.org/abs/2612.14455
+
+### CIALLO: Learning Shared Intent Representations for Cross-Embodiment Manipulation (Tsinghua, arXiv 2611.13732, Nov 2026)
+- Shared action codec maps action chunks + visual change + instruction into a shared intent space; pretrained on 8 embodiments.
+- Per robot: a 128-d "essential vector" + arm/axis embeddings, **fitted from one ≤10 s recording** with shared weights frozen (~30 GPU-min). The policy (Qwen3.5-4B + intent projector) is then trained on ~20 demos per task.
+- Real: SO-101 and Piper, 76.7% vs 70.0% for fine-tuned π0.
+- **Relation:** fast per-robot calibration, but the per-robot part is an opaque embedding (not a self-model you can query for reach or limits), it still needs task demos, and body change is not studied. Their 10 s recording is a useful reference point for our babbling budget (our chain needs ~60 s; H3 amortized inference could close the gap).
+- https://arxiv.org/abs/2611.13732
+
 ## Adjacent
 
-- **CIALLO** (arXiv 2611.13732, Nov 2026): shared intent representations for cross-embodiment manipulation. Abstract not retrieved yet — TODO read; may be a close competitor.
 - **IGRD** (2611.04522), **Nexus-VLA** (2610.42021), **Demo-JEPA** (2605.20811): shared intent latents for human→robot transfer. Intent-space literature is crowded; our novelty must be on the self-model side, not the intent side.
-- **EXSM** (arXiv 2612.14455, Dec 2026, unverified — one search hit, second search found nothing): "compiled" self-model from URDF/MJCF + physics library, updated online. Still starts from the description file. TODO verify.
 - **Mirage** (cross-painting), **Shadow** (segmentation masks): visual tricks for zero-shot transfer between similar arms; no body model.
 - **Latent-space alignment** (arXiv 2406.01968): per-target encoders/decoders into a shared latent, no target demos at deploy.
 - **Embodiment scaling laws in locomotion** (Ai, Dai et al.): training on more procedurally generated bodies → better zero-shot to new bodies. Supports "simulated randomized bodies" data plan.
