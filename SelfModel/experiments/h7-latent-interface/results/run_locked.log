@@ -1,0 +1,18 @@
+LAM trained 125s, recon rel err 0.207
+leak probe {'z': 0.1533646285533905, 'raw_effect': 0.844548761844635, 'joint_action': 0.9817423224449158, 'chance': 0.0625, 'lam_recon_rel_err': 0.20685262978076935, 'variant': 'locked'}
+arm 100 done
+arm 101 done
+arm 102 done
+arm 103 done
+arm 104 done
+arm 105 done
+arm 106 done
+arm 107 done
+arm 108 done
+arm 109 done
+arm 110 done
+arm 111 done
+arm 112 done
+arm 113 done
+arm 114 done
+arm 115 done

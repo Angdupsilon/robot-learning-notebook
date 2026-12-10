@@ -1,0 +1,4 @@
+# Results CSVs are small and are the record of each experiment; the repo-wide data/ rule should not hide them.
+!data/
+# Model checkpoints stay local.
+data/*.pt

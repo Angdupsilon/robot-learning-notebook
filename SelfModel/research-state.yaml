@@ -30,7 +30,7 @@ hypotheses:
       A per-robot MLP self-model (joints -> EE position) trained on T minutes of random-walk
       babbling, inverted by gradient IK, reaches held-out targets with error approaching
       IK on the true FK; error falls as T grows and is <2% of reach by T=10 min.
-    status: active
+    status: supported   # final 20 arms: P1 20/20 & 20/20, P2 supported, P3 (1/sqrt scaling) refuted -> identifiability transition
     priority: high
     parent: null
   - id: H2
@@ -77,7 +77,7 @@ hypotheses:
       (User-requested.) A latent interface z (shared effect encoder trained on random bodies, per-robot
       z->dq decoder learned from babbling by hindsight labelling) ties explicit xyz on reaching and wins on
       orientation tasks; z does not leak body identity.
-    status: active   # protocol c2b8eb75, amendments 4e7fd3f2; locked + expl variants running
+    status: refuted_as_specified   # final 16 arms: P1 supported, P2 refuted (black-box latent 0%), P3 supported, P4 supported; exploratory latent->chain beats xyz by 31/44 pts
     priority: high
     parent: null
     smoke_test: >
@@ -85,10 +85,9 @@ hypotheses:
       noise-free raw effects (31% train / 180% held-out dq error). 3 cm keypoints: rotation per step 1.4 mm < 2 mm noise.
 
 runs_in_flight:
-  - {id: H1, cmd: "experiments/h1-babbling-budget/code/run.py 20", out: data/h1_budget.csv}
   - {id: H2, cmd: "run.py 0:10 and 10:20", out: "data/h2_body_change_*.csv"}
   - {id: H6, cmd: "run.py 0:10 and 10:20 on icic-p7560 (sent 2026-12-10, awaiting results by message)", out: "data/h6_mismatch_*.csv"}
-  - {id: H7, cmd: "run.py locked ; run.py expl", out: "data/h7_{locked,expl}.csv + results/leak_*.json"}
+  - {id: H4, cmd: "run.py prep, then 0:8 and 8:16", out: "data/h4_shared_policy_*.csv"}
 
 parked:
   - id: H4
@@ -126,7 +125,8 @@ compute:
     how: "Claude Code session 'icic-p7560-warm-wilkinson' reached over Remote Control (SendMessage); visible only when Remote Control is on in this session"
     env: "venv with torch + numpy (CPU), repo cloned from GitHub main"
     role: "extra CPU compute; runs locked code only, never edits or pushes; sends CSVs/logs back by message, committed from the Mac"
-    jobs: ["H6 run.py 0:10 and 10:20 sent 2026-12-10 (main @ 5e219123; H6 code = 9d3c76f3)"]
+    jobs: ["H6 run.py 0:10 and 10:20 sent 2026-12-10 (main @ 5e219123; H6 code = 9d3c76f3)",
+           "H6 split widened (user: Franka idle): + run.py 6:10 and 16:20; 0:10 stops after arm 5, 10:20 after arm 15. Merge: union of 4 CSVs, drop duplicate (arm, level, method) rows keeping the 06-10 / 16-20 copy"]
     h6_env_note: >
       Linux robot PC (i7-11800H, 16 threads) that also drives the Franka. venv failed (no python3-venv, needs sudo),
       so it uses conda env ~/miniconda3/envs/lerobot: torch 2.15.0+cu132 on CPU, numpy 2.2.6 (Mac: torch 2.12, numpy 2.4).
