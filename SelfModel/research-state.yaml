@@ -1,0 +1,92 @@
+# Research State — SelfModel
+project:
+  title: "Learned Self-Model for Cross-Embodiment Control"
+  question: >
+    Can a self-model learned only from a robot's free exploration (no URDF, no demos)
+    replace the body description as the interface between a frozen shared policy that
+    outputs task-space intent and a specific body — and does it recover when the body changes?
+  status: active
+  started: "2026-12-10"
+  domain: "robot learning / cross-embodiment control"
+  design_doc: "Google Doc 'Robot Learning Study Path', Project Design tab"
+
+literature:
+  key_papers:
+    - {id: kite2026, title: "KITE: Decoupling Kinematics and Interaction", year: 2026, relevance: "same split; decoder from kinematic model -> primary baseline"}
+    - {id: getzero2024, title: "GET-Zero", year: 2024, relevance: "body graph given; FK as auxiliary self-model loss"}
+    - {id: hpt2024, title: "HPT", year: 2024, relevance: "per-robot stems need demos -> baseline"}
+    - {id: njf2025, title: "Jacobian fields (Nature 2025)", year: 2025, relevance: "self-model from random commands, no shared policy"}
+    - {id: lipson2022, title: "Full-body visual self-modeling", year: 2022, relevance: "self-model from exploration, damage recovery"}
+  open_problems:
+    - "Zero-shot cross-embodiment needs a body description or new-body demos"
+    - "Exploration-learned self-models are not used as a shared-policy interface"
+    - "No measurement of recovery after body change vs stale description"
+    - "Babbling budget unknown; no cross-body self-model prior"
+  evidence_gaps: ["CIALLO 2611.13732 not read", "EXSM 2612.14455 unverified"]
+
+hypotheses:
+  - id: H1
+    statement: >
+      A per-robot MLP self-model (joints -> EE position) trained on T minutes of random-walk
+      babbling, inverted by gradient IK, reaches held-out targets with error approaching
+      IK on the true FK; error falls as T grows and is <2% of reach by T=10 min.
+    status: active
+    priority: high
+    parent: null
+  - id: H2
+    statement: >
+      After a body change (link +5 cm, tool offset, locked joint) the stale-URDF controller's
+      error jumps well above the learned self-model's post-change error once the self-model
+      is fine-tuned on K <= 2 min of new babbling.
+    status: pending
+    priority: high
+    parent: null
+  - id: H3
+    statement: >
+      A self-model *prior* pretrained across many random bodies and conditioned on a short
+      babbling context (in-context body ID) reaches H1's accuracy with >=5x less babbling.
+    status: pending
+    priority: high
+    parent: null
+  - id: H4
+    statement: >
+      A frozen task-space policy (pick-and-place intent) runs zero-shot on unseen random arms
+      through the learned self-model with success within 10 pts of true-FK IK.
+    status: pending
+    priority: medium
+    parent: null
+  - id: H5
+    statement: >
+      A capability summary (reach, workspace bounds) from the self-model lets the shared
+      policy change strategy (e.g. reposition object / refuse) on weaker bodies, beating
+      the same policy without it on out-of-reach tasks.
+    status: pending
+    priority: medium
+    parent: null
+
+experiments:
+  proxy_metric: >
+    Median EE reaching error as % of arm reach, 200 held-out reachable targets x 20 random
+    3D arms (3-7 revolute joints), position only. Lower is better.
+  baseline_value: null   # gradient IK on the true FK (ceiling) -- set by run_001
+  best_value: null
+  total_runs: 0
+  trajectory: []
+
+outer_loop:
+  cycle: 0
+  last_direction: null
+  last_reflection: ""
+
+compute:
+  local: "Apple M5, 16 GB, CPU/MPS"
+  python: "ethz-course-2026/mujoco/bin/python (mujoco 3.5, torch 2.12, numpy 2.4)"
+  remote: "spark1/spark2 DGX Spark over Tailscale (not used yet)"
+
+workspace:
+  findings: "findings.md"
+  log: "research-log.md"
+  literature_dir: "literature/"
+  experiments_dir: "experiments/"
+  to_human_dir: "to_human/"
+  paper_dir: "paper/"
