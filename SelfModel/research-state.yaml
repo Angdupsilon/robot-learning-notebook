@@ -64,6 +64,40 @@ hypotheses:
     priority: medium
     parent: null
 
+  - id: H6
+    statement: >
+      Under gravity sag and backlash (outside the chain model class), a learned chain + small
+      residual MLP beats the nominal hand-written URDF at moderate-to-high imperfection.
+    status: pending   # protocol locked 9d3c76f3; launch when H1 frees the CPU
+    priority: high
+    parent: H1
+
+  - id: H7
+    statement: >
+      (User-requested.) A latent interface z (shared effect encoder trained on random bodies, per-robot
+      z->dq decoder learned from babbling by hindsight labelling) ties explicit xyz on reaching and wins on
+      orientation tasks; z does not leak body identity.
+    status: active   # protocol c2b8eb75, amendments 4e7fd3f2; locked + expl variants running
+    priority: high
+    parent: null
+    smoke_test: >
+      Explicit interfaces 99-100%; latent 0-1%. Black-box inverse decoder overfits 5 min babbling even on
+      noise-free raw effects (31% train / 180% held-out dq error). 3 cm keypoints: rotation per step 1.4 mm < 2 mm noise.
+
+runs_in_flight:
+  - {id: H1, cmd: "experiments/h1-babbling-budget/code/run.py 20", out: data/h1_budget.csv}
+  - {id: H2, cmd: "run.py 0:10 and 10:20", out: "data/h2_body_change_*.csv"}
+  - {id: H6, cmd: "run.py 0:10 and 10:20 (NOT STARTED)", out: "data/h6_mismatch_*.csv"}
+  - {id: H7, cmd: "run.py locked ; run.py expl", out: "data/h7_{locked,expl}.csv + results/leak_*.json"}
+
+parked:
+  - id: H4
+    note: >
+      src/task.py waypoint interface. Expert through true FK only 30-75% success. Cause found: the interface's
+      per-step IK (current q + last solution + 6 random restarts, 60-240 iters) gets stuck where a fresh
+      32-restart / 400-iter IK reaches every stalled target. Fix: escalate restarts when model error to the
+      waypoint > 5 mm. Cloned policy also fails to learn the close decision (fixed sampling; recheck).
+
 experiments:
   proxy_metric: >
     Median EE reaching error as % of arm reach, 200 held-out reachable targets x 20 random

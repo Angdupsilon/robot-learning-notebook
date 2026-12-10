@@ -29,7 +29,16 @@ ability to update when the body changes.
   babbling 0.6–2.1%; on 1 min 0.4–0.5%. A fresh model on the same 15 s: 10–12%.
 - Full H1 (20 arms × 6 budgets) and H2 (20 arms × 3 changes × 5 budgets) pending.
 
+- **H7 smoke test (1 arm):** latent interface 0–1% success vs 99–100% for explicit xyz / pose. The failure is the
+  per-robot black-box *inverse* decoder, not the latent: an MLP (pose, desired effect) -> dq fit on 5 min of
+  babbling has 180% held-out error even without the encoder and without noise.
+
 ## Patterns and Insights
+
+- **Recurring pattern (H1, H7): per-robot black-box networks learned from minutes of babbling memorize instead of
+  generalizing.** Forward MLP self-model (H1) and inverse MLP decoder (H7) fail the same way. Whatever the shared
+  interface is (xyz, pose, latent), the per-robot side needs structure (a kinematic chain) to work at this budget.
+  This makes the structured self-model, not the intent format, the core of the method.
 
 - Memory matters as much as the model: seeding IK from remembered configurations (where the robot has
   actually been) removes most of the black-box failure. The self-model should be "model + episodic memory".
