@@ -54,6 +54,34 @@ Bootstrap pass, 2026-12-10. One entry per paper: what it does, and where it sits
 - **Embodiment scaling laws in locomotion** (Ai, Dai et al.): training on more procedurally generated bodies → better zero-shot to new bodies. Supports "simulated randomized bodies" data plan.
 - **π0 / π0.7**: shared action expert with padded action dims; new robot = fine-tune.
 
+## For H2b (change detection) and H5 (capability interface) — added 2026-12-10
+
+### Resilient Machines Through Continuous Self-Modeling (Bongard, Zykov, Lipson, Science 314(5802):1118–1121, 2006)
+- Legged robot infers its own structure from actuation–sensation data with competing candidate self-models;
+  after a leg part is removed it re-models and finds a new gait. DOI differs across sources
+  (10.1126/science.1133687 vs …1131412): verify before citing.
+- Relevance to H2b: the original "notice the body changed, re-model" loop. Ours differs in detecting the change
+  from routine task operation (prediction vs camera) rather than dedicated exploration, and in the model class
+  (learned kinematic chain) and the shared-policy setting.
+
+### Task-agnostic self-modeling machines (Kwiatkowski & Lipson, Science Robotics 4(26) eaau9354, 2019)
+- 4-DoF arm, ~1000 random trajectories → deep forward self-model; pick-and-place 100% closed loop, 44% open loop.
+  Simulated damage (deformed 3D-printed part): the robot detected the change and retrained. (Press-level summary;
+  full text not read.)
+- Relevance: black-box self-model with ~100k samples vs our structured chain from ~600; their damage detection is
+  the H2b precedent.
+
+### RAM — morphology-conditioned reachability network (arXiv 2606.09108, Jun 2026) — from search summary, not read
+- Implicit network conditioned on morphology as a fast, differentiable stand-in for pose reachability, generalising
+  to unseen morphologies. Relevance to H5: capability from the robot *description*; ours would come from the
+  self-model learned by exploration. Read before H5 is locked.
+
+### Other H5-adjacent leads (not read)
+- DexFormer 2.0 (arXiv 2611.20273): one dexterous-grasp policy over 24 arm–hand combinations, morphology via
+  validity masks.
+- A Jul 2026 preprint (preprints.org 202607.0911) arguing morphology-invariant symbolic plans + grounded skills
+  transfer better than reactive policies; capability gaps handled at the planning level.
+
 ## Gaps this project targets
 
 1. Every zero-shot cross-embodiment method either **needs a body description** (KITE, GET-Zero, EXSM) or **needs demos on the new body** (HPT, π0 fine-tuning).

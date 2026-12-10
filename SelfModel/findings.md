@@ -53,9 +53,11 @@ user; this project does not start it.
 - **H1 (19 arms, interim):** median reach error, % of reach. Learned chain 10.4 / 4.4 / 0.76 / 0.17 / 0.12 /
   0.05 at 15 s / 30 s / 1 / 2 / 5 / 10 min. MLP + anchored IK 29.8 → 3.7, close to nearest-pose replay
   39.9 → 5.3. MLP + random-init IK 47 → 18. Sharp identifiability threshold between 30 and 60 s.
-- **H2 (13 arms, interim):** stale URDF 8.8% (link +5 cm), 12.9% (tool +8 cm), 17.1% (locked joint).
-  Fine-tuned self-model after 6 s of new babbling: 3.7 / 5.1 / 1.2%; after 1 min 0.33 / 0.39 / 0.21%
-  (= pre-change level). From scratch on 6 s: ~42%; it needs ~1 min to match the stale URDF.
+- **H2 (final, 20 arms):** stale URDF 8.6% (link +5 cm), 12.5% (tool +8 cm), 18.0% (locked joint). The fine-tuned
+  self-model beats it after 6 s of new babbling on 20/20 arms for every change (4.0 / 4.5 / 1.2%). After 1 min it is
+  at 0.32 / 0.36 / 0.22%, which is still 4–6× its pre-change error (0.11%; within 2× on only 4/20 arms, P3 refuted).
+  It reaches pre-change level only at ~2 min. From scratch on 6 s: ~42%, ~1 min to match the stale URDF; by 2 min
+  scratch matches fine-tuning on about half the arms.
 - **H7 (14–15 arms, interim):** pose-task success, locked / exploratory: true FK 98/88, explicit pose (chain)
   98/88, latent → chain (exploratory interface) 95/75, explicit xyz 65/32, latent with black-box decoder 0/0
   (20-min decoder 4%). Reach: all explicit 96–100%, latent black-box 4–5%. Leak probe passes.
@@ -68,8 +70,10 @@ user; this project does not start it.
   inverse decoders (H7), at 5 and 20 min of babbling. A structure prior is worth more than 10× more data.
 - **Memory helps black boxes but doesn't rescue them.** Seeding IK from remembered poses removes the worst
   failure (47% → 5% at 5 min) but only reaches nearest-neighbour level.
-- **The pre-change self-model is a strong prior.** Fine-tuning beats scratch by ~10× at 6–30 s of new data. Body
-  change adaptation is fast because most of the body did not change.
+- **The pre-change self-model is a strong prior, but plain fine-tuning wastes it.** Fine-tuning beats scratch by
+  10–35× at 6–30 s of new data, yet at 1 min it is still 4–6× worse than before the change. Refitting every
+  parameter on new data alone discards what the old data pinned down about the parts that did not change. Next
+  test: penalise parameter change (sparse-change prior), and fine-tune longer.
 - **Body-agnostic effect encoders strip identity.** z is less identifying than the raw effect it is computed from,
   because the bottleneck drops speed/noise statistics that are body-specific.
 - **Closed-loop controllers interact with policy discontinuities.** The H4 limit cycle (hover/descend flip) came

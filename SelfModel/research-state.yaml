@@ -38,7 +38,7 @@ hypotheses:
       After a body change (link +5 cm, tool offset, locked joint) the stale-URDF controller's
       error jumps well above the learned self-model's post-change error once the self-model
       is fine-tuned on K <= 2 min of new babbling.
-    status: running   # protocol locked; interim 13/20 arms supports it
+    status: partly_supported   # final 20 arms: P1, P2 supported (6 s beats stale URDF 20/20); P3 refuted (1 min still 4-6x pre-change); P4 partly refuted (scratch catches up by 2 min)
     priority: high
     parent: null
   - id: H3
@@ -107,7 +107,6 @@ hypotheses:
     parent: H1
 
 runs_in_flight:
-  - {id: H2, cmd: "run.py 0:10 and 10:20", out: "data/h2_body_change_*.csv"}
   - {id: H6, cmd: "run.py 0:10 and 10:20 on icic-p7560 (sent 2026-12-10, awaiting results by message)", out: "data/h6_mismatch_*.csv"}
   - {id: H4, cmd: "run.py prep, then 0:8 and 8:16", out: "data/h4_shared_policy_*.csv"}
   - {id: H8, cmd: "run.py 0:5 and 5:10", out: "data/h8_camera_*.csv"}

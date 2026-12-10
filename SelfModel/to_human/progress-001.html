@@ -57,7 +57,8 @@ pinned down.</p>
 <h2>H2 · Recovery after the body changes</h2>
 <img src="figs/h2_body_change.png" alt="Three panels: error vs new babbling time after link, tool and lock changes">
 <p>A URDF nobody updates is off by 9–17% of reach after the change. Fine-tuning the old self-model on <b>6 seconds</b> of
-new babbling already beats it on every change, and 1 minute brings it back to its pre-change accuracy. Starting from
+new babbling already beats it on every change. <b>[Correction, final data: 1 minute does <i>not</i> restore pre-change
+accuracy; it is still 4–6× worse, and it takes ~2 minutes. See progress report 2.]</b> Starting from
 scratch needs ~1 minute just to match the stale URDF, so the old self-model is a strong prior.</p>
 <details><summary>Table: mean median error, % of reach</summary>
 <table><tr><th>Change · new babbling</th><th>Fine-tuned</th><th>From scratch</th><th>Stale URDF</th></tr>
