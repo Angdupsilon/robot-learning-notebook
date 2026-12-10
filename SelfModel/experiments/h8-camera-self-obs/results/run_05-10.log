@@ -1,0 +1,12 @@
+seed 5: reach 0.375 m, detected 0.56, det err median 0.60 mm, mean bias [0.04 0.04 0.21] mm
+seed 5 done (603s)
+seed 6: reach 0.375 m, detected 0.65, det err median 0.62 mm, mean bias [0.02 0.05 0.36] mm
+seed 6 done (552s)
+seed 7: reach 0.375 m, detected 0.71, det err median 0.64 mm, mean bias [0.03 0.02 0.4 ] mm
+seed 7 done (619s)
+seed 8: reach 0.375 m, detected 0.57, det err median 0.65 mm, mean bias [ 0.04 -0.09  0.37] mm
+seed 8 done (587s)
+seed 9: reach 0.375 m, detected 0.56, det err median 0.63 mm, mean bias [ 0.02 -0.03  0.36] mm
+seed 9 done (689s)
+WARNING: ARB_clip_control unavailable while mjDEPTH_ZEROFAR requested, depth accuracy will be limited
+

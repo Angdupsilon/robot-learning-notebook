@@ -101,13 +101,12 @@ hypotheses:
       On a realistic robot model (MuJoCo SO-100: non-DH frames, PD position control under gravity) seen only
       through an RGB-D camera detecting a gripper marker, the learned chain still reaches < 1% of reach at 2 min,
       keeps a >= 5x margin over the MLP, and hits a detection-bias floor earlier than with a 3D tracker.
-    status: running   # protocol experiments/h8-camera-self-obs/protocol.md; pilot 1.26 mm (0.32%) vs MLP 18 mm
+    status: partly_supported   # final 10 seeds: P1 refuted (2 min: 4/10 <1%; 5 min 8/10, 0.38% = 1.4 mm), P2 holds at 2 and 5 min not 1, P3 weakly (mean ratio 1.95 -> 2.5)
     priority: high
     parent: H1
 
 runs_in_flight:
-  - {id: H4, cmd: "run.py prep, then 0:8 and 8:16", out: "data/h4_shared_policy_*.csv"}
-  - {id: H8, cmd: "run.py 0:5 and 5:10", out: "data/h8_camera_*.csv"}
+  - {id: H4, cmd: "re-run after A1+A2: Mac 0:4, 4:8; icic-p7560 8:12, 12:16 (no prep; committed task policy)", out: "data/h4_shared_policy_*.csv"}
 
 queue:   # (user, updated 2026-12-10)
   - H2b   # automatic body-change detection: may start now (does not depend on H4); runs on icic-p7560
@@ -152,6 +151,8 @@ compute:
     jobs:
       - {id: H6, status: done, code: 9d3c76f3, sent: 2026-12-10, workers: "0:10, 10:20, then 6:10, 16:20 (early stop at arm 5 / 15)",
          result: "received by message, checked (L0 = H1 per arm, r=0.997), committed bbe2d31c"}
+      - {id: H4, status: sent, code: 041735d5, pushed: e5ca12a0, sent: 2026-12-10, workers: "8:12, 12:16 (Mac runs 0:4, 4:8)",
+         check: "remote confirms Franka idle first; task policy sha256 4566a8c6...b96e; no prep", result: pending}
     remote_queue:   # user's order, 2026-12-10
       - "H4 re-run after A2: split 4 ways, 2 Mac workers + 2 remote"
       - "H2b change detection: lock draft protocol, run remote (may start now)"

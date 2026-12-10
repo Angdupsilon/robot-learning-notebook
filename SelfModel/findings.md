@@ -65,6 +65,11 @@ user; this project does not start it.
   perfect-geometry URDF on 19/20 arms at L2 and 20/20 at L3 (1.18 vs 1.69%, 2.25 vs 3.36%). It stays ~1.9× above an
   oracle that knows the imperfections: backlash is direction-dependent and the residual sees only joint angles. At
   L0 the residual costs +0.03 points.
+- **H8 (final, 10 seeds, MuJoCo SO-100 seen by an RGB-D camera):** the camera-fed chain reaches 0.38% of reach
+  (1.4 mm) at 5 min on a real arm model under PD control and gravity, ~10× better than the camera-fed MLP (3.6%).
+  At 2 min it is 1.86% (4/10 seeds < 1%; P1 refuted): only a third of the targets lie inside the babbled joint
+  range, and even an oracle tracker gets only 0.98%. The camera is less noisy than the tracker yet 2.5× worse at
+  5 min: its floor is systematic (depth bias, partial occlusion, a third of frames lost).
 - **H4 dev:** with a body-agnostic shared policy (chooses waypoint among scene points + open/close), the
   true-URDF pick-and-place ceiling is 87–92% on 5–6 joint arms (a 4-joint arm 57%: script/workspace mismatch).
 
@@ -95,16 +100,23 @@ user; this project does not start it.
 - IK inside a controller needs: branch consistency (closest-solution tie-break), Cartesian interpolation, and a
   committed global plan when the straight line is blocked.
 - Torch threads must be capped (3) per worker; 5 workers on the 10-core M5 saturate it.
+- Run-to-run nondeterminism (multithreaded CPU torch) moves per-arm medians by ~5–10% with identical seeds (H1 vs
+  H6 L0; H9 vs H2.1 smoke). Compare conditions within one run; never pair rows across runs or machines.
+- On a real arm model, "minutes of babbling" depends on how fast PD-tracked babbling sweeps the joint ranges (H8):
+  report the fraction of targets inside the babbled range alongside the budget.
+- Per-step joint-space BC of an IK-driven expert can fail even on one training arm (H4 A2); check monolithic_train
+  before any transfer claim.
 
 ## Open Questions
 
 - Backlash: add the last motion direction to the residual's input (H6 floor is ~1.9× oracle).
-- Does the full pipeline (frozen policy + learned self-model) match the URDF on pick-and-place (H4, running)?
-- **Vision (H8, running):** does the chain fit survive a real arm model (MuJoCo SO-100, PD control under gravity)
-  seen only through an RGB-D camera? Pilot: 1.26 mm (0.32% of reach) vs MLP 18 mm. Bridge to the real SO-101 / Franka.
-- **Queued after H4 and H6 (user designs):** H5, a two-way interface where the self-model reports reach, height
-  range and learned joint limits, and a policy trained on random capability vectors re-plans for weaker arms;
-  H2b, automatic change detection from prediction-vs-camera error, then re-babbling.
+- Does the full pipeline (frozen policy + learned self-model) match the URDF on pick-and-place (H4 re-run after
+  amendments A1/A2, running on the Mac and icic-p7560)? The monolithic joint-space BC baseline did not work even on
+  its own training arms (A2); a fair joint-space baseline (DAgger, action chunking) remains open.
+- Babbling for coverage on real arms (H8): at 2 min only a third of SO-100 targets are inside the babbled range.
+  Coverage-seeking babbling (go where the model is uncertain or has no data) could cut the 5-min budget.
+- **Queued (user designs):** H2b automatic change detection (locked next, runs on icic-p7560); H9 "is it just
+  calibration?" (locked, e5ca12a0); H5 two-way capability interface (waits for the fixed H4).
 - Babbling budget: can an amortised encoder (babbling context → chain parameters) cut 60 s toward CIALLO's 10 s?
 - Bodies a serial chain cannot express (parallel linkages, soft, mobile bases): where does the structure prior
   break, and is a hybrid (chain + Jacobian-field residual) enough?
