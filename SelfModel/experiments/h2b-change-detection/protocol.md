@@ -21,9 +21,14 @@ on task data, with a learned kinematic chain, and the robot's own fit residuals 
   This is task data, not babbling.
 - **Change** at an unknown time (uniform in 60–120 s of operation): link +5 cm, tool +8 cm, joint lock (as H2), and
   a magnitude sweep of tool offsets 0.25, 0.5, 1, 2, 4 cm. **No-change** streams of 1 h per arm measure false alarms.
-- **Detector** (fixed before the run): residual r_t = observed tool − self-model(q_t). Statistic = sum of |r|²/σ̂² over
-  a sliding window of 20 steps (2 s), where σ̂ is the noise level the robot estimates from held-out residuals of its own
-  babbling fit. Under "no change" it is ~χ²(60); alarm when it exceeds the quantile for 1 false alarm per hour of operation.
+- **Detector** (fixed before the run), two signals, because body changes show up in two places:
+  - *geometry* (link, tool): residual r_t = observed tool − self-model(measured q_t). Statistic = sum of |r|²/σ̂² over
+    a sliding window of 20 steps (2 s), where σ̂ is the noise level the robot estimates from held-out residuals of its
+    own babbling fit. Under "no change" it is ~χ²(60); alarm above the quantile for 1 false alarm per hour.
+  - *actuation* (lock): commanded vs measured joint angle. A locked joint leaves the self-model correct *at the
+    measured angles* (H2's lock pins the encoder at the locked value), so the residual above never fires; the joint
+    simply stops following commands. Alarm when one joint's tracking error stays above 5× its babbling-time level for
+    2 s.
 - **On alarm**: stop the task, babble 15 s, fine-tune the chain as in H2 (300 steps), re-estimate σ̂, resume.
 
 ## Conditions
@@ -43,7 +48,8 @@ the change.
 
 ## Predictions (provisional)
 
-1. The three H2 changes are detected within 2 s (median) on ≥ 19/20 arms, with ≤ 1 false alarm per hour.
+1. The three H2 changes are detected within 2 s (median) on ≥ 19/20 arms, with ≤ 1 false alarm per hour; link and
+   tool by the camera residual, the lock only by joint tracking.
 2. detect is within 1.5× of told at 60 s after the change.
 3. A change the detector misses costs < 1% of reach: the detection limit (≈ 3 mm tool offset at 2 mm noise) sits
    near the noise floor, so what is not noticed barely matters.
@@ -52,6 +58,6 @@ the change.
 
 ## Threats
 
-- The joint-lock change keeps reporting the commanded angle on the encoder (as in H2), so only the camera reveals it.
-  A real locked joint would also show encoder-vs-command error, which is easier to detect.
+- A lock that the encoder does *not* see (a slipping coupling: motor turns, link does not) would instead show up in the
+  camera residual. H2's lock is the encoder-visible kind; the slipping kind is an optional extra condition.
 - Kinematic sim; the camera is H1's idealised tracker. A follow-up could reuse H8's SO-100 camera setup.
