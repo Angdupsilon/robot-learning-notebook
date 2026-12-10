@@ -99,6 +99,7 @@ parked:
       waypoint > 5 mm. Cloned policy also fails to learn the close decision (fixed sampling; recheck).
 
 experiments:
+  report: "to_human/progress-001.html (2026-12-10, interim H1/H2/H7)"
   proxy_metric: >
     Median EE reaching error as % of arm reach, 200 held-out reachable targets x 20 random
     3D arms (3-7 revolute joints), position only. Lower is better.
@@ -108,9 +109,14 @@ experiments:
   trajectory: []
 
 outer_loop:
-  cycle: 0
-  last_direction: null
-  last_reflection: ""
+  cycle: 1
+  last_direction: deepen
+  last_reflection: >
+    2026-12-10. H1/H2/H7 interim agree: structured per-robot self-model (learned chain) works from ~1 min babbling
+    and re-learns body changes in seconds; per-robot black boxes (forward MLP, inverse latent decoder) memorise.
+    Intent format is secondary (pose > xyz for orientation; latent = pose when decoded through the chain).
+    Next: finish H4 (full pipeline) and H6 (model mismatch), then deepen toward realism: H8 vision-based
+    self-observation in MuJoCo (SO-100), and H3 amortised self-model inference to shrink the babbling budget.
 
 compute:
   local: "Apple M5, 16 GB, CPU/MPS"

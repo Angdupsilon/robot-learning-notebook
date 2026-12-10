@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SelfModel · Progress report 1</title>
+<style>
+  :root { --text:#191919; --text2:#666; --rule:#e6e6e6; --blue:#257de0; --surface:#fff; --tint:#f6f8fb; }
+  body { font: 15px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--surface);
+         max-width: 860px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 34px 0 8px; padding-top: 14px; border-top: 1px solid var(--rule); }
+  .meta { color: var(--text2); font-size: 13px; margin-bottom: 18px; }
+  .lede { background: var(--tint); border-left: 3px solid var(--blue); padding: 12px 16px; margin: 16px 0; }
+  img { width: 100%; height: auto; margin: 8px 0 4px; }
+  table { border-collapse: collapse; font-size: 13px; margin: 8px 0 14px; }
+  th, td { border-bottom: 1px solid var(--rule); padding: 4px 10px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text2); font-weight: 600; }
+  .note { color: var(--text2); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--text2); font-size: 13px; }
+  ul { padding-left: 20px; }
+  code { font-size: 13px; background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>Learned self-model for cross-embodiment control</h1>
+<div class="meta">Progress report 1 · 2026-12-10 · interim: H1 19/20 arms, H2 13/20, H7 14–15/16 · simulation, kinematics only</div>
+
+<p><b>Question.</b> Can a robot learn its own self-model from free movement (no URDF, no demonstrations) and use it as
+the only per-robot piece under one frozen, shared policy that outputs task-space intent? Does it recover when the body
+changes?</p>
+
+<div class="lede">
+<b>Main finding so far.</b> What matters is how the per-robot part is built. A network with structure (a serial kinematic chain whose link
+lengths, offsets, camera-to-base pose and tool point are all learned) learns itself from about one minute of random
+movement, generalises everywhere, and re-learns a changed body in seconds. Black-box networks trained on the same data
+memorise and fail, whether they model the body forward (H1) or decode intent into joints (H7). In effect, the robot
+writes its own URDF.
+</div>
+
+<h2>H1 · How much babbling does a self-model need?</h2>
+<img src="figs/h1_budget.png" alt="Line chart: median reach error vs babbling time for learned chain, MLP and nearest-pose replay">
+<p>With a learned chain, reach error drops below 2% of reach after 1 minute and reaches about 0.1% after 5 minutes,
+near the camera-noise floor. A black-box MLP of similar data cost stays at the level of simply replaying the closest
+remembered pose (5–20%). There is a sharp threshold between 30 s and 60 s: below it the chain's parameters are not yet
+pinned down.</p>
+<details><summary>Table: mean median error, % of reach</summary>
+<table><tr><th>Babbling</th><th>Learned chain</th><th>MLP (anchored)</th><th>NN replay</th><th>MLP (random-init IK)</th></tr>
+<tr><td>15 s</td><td>10.45</td><td>29.75</td><td>39.91</td><td>47.40</td></tr>
+<tr><td>30 s</td><td>4.38</td><td>20.95</td><td>29.47</td><td>46.10</td></tr>
+<tr><td>1 min</td><td>0.76</td><td>14.05</td><td>19.56</td><td>36.13</td></tr>
+<tr><td>2 min</td><td>0.17</td><td>9.38</td><td>13.50</td><td>32.85</td></tr>
+<tr><td>5 min</td><td>0.12</td><td>5.32</td><td>7.81</td><td>24.61</td></tr>
+<tr><td>10 min</td><td>0.05</td><td>3.69</td><td>5.27</td><td>18.45</td></tr></table></details>
+
+<h2>H2 · Recovery after the body changes</h2>
+<img src="figs/h2_body_change.png" alt="Three panels: error vs new babbling time after link, tool and lock changes">
+<p>A URDF nobody updates is off by 9–17% of reach after the change. Fine-tuning the old self-model on <b>6 seconds</b> of
+new babbling already beats it on every change, and 1 minute brings it back to its pre-change accuracy. Starting from
+scratch needs ~1 minute just to match the stale URDF, so the old self-model is a strong prior.</p>
+<details><summary>Table: mean median error, % of reach</summary>
+<table><tr><th>Change · new babbling</th><th>Fine-tuned</th><th>From scratch</th><th>Stale URDF</th></tr>
+<tr><td>link · 6 s</td><td>3.65</td><td>41.86</td><td rowspan="1">8.81</td></tr>
+<tr><td>link · 1 min</td><td>0.33</td><td>2.21</td><td>8.81</td></tr>
+<tr><td>tool · 6 s</td><td>5.08</td><td>41.83</td><td>12.91</td></tr>
+<tr><td>tool · 1 min</td><td>0.39</td><td>1.51</td><td>12.91</td></tr>
+<tr><td>lock · 6 s</td><td>1.15</td><td>44.71</td><td>17.10</td></tr>
+<tr><td>lock · 1 min</td><td>0.21</td><td>2.70</td><td>17.10</td></tr></table></details>
+
+<h2>H7 · Latent interface (your hypothesis)</h2>
+<img src="figs/h7_interfaces.png" alt="Bar charts: pose-task success by interface, locked and exploratory">
+<ul>
+<li><b>The latent interface as specified fails (0%)</b>, and so does a decoder trained on 20 minutes of babbling (4%). The cause is the
+per-robot black-box decoder z → joints, not the latent: even with noise-free effects and no encoder, that inverse
+network memorises 5 min of babbling (31% train vs 180% held-out error).</li>
+<li><b>Route the same z through a structured self-model and it works</b>: z → shared forward decoder → predicted tool motion →
+the robot's learned chain. 95% (locked) and 75% (exploratory), close to explicit pose intent (98% / 88%).</li>
+<li><b>Explicit xyz cannot express orientation</b>: 65% / 32% on the pose task, while every interface ties on pure reaching
+(xyz 96–100%).</li>
+<li><b>Embodiment leak test passes.</b> A probe identifies the body from z only 15–26% of the time vs 84–91% from the raw tool motion
+and 98% from joint actions (chance 6%). The encoder removes most body-specific signal.</li>
+</ul>
+<p class="note">So far, predictions 1 (xyz ≥ latent on reach), 3 (explicit pose ≥ latent) and 4 (no leak) hold, and
+prediction 2 (latent beats xyz by ≥ 30 pts on pose) fails for the locked black-box decoder. It holds only for the
+exploratory structured variant.</p>
+
+<h2>Where this sits in the literature</h2>
+<ul>
+<li><b>EXSM</b> (arXiv 2612.14455, posted 9 Dec): a per-robot self-model as the interface to six frozen VLAs, but <i>compiled from the URDF</i>. It is the closest
+paper. Our H2 and H6 results are the ones that separate the two approaches.</li>
+<li><b>KITE</b> (2606.22113): same split (shared intent policy, per-robot decoder), but the decoder is built from the kinematic model.</li>
+<li><b>CIALLO</b> (2611.13732): per-robot embedding fitted from a ≤10 s recording, but it is opaque (not a queryable self-model) and still needs ~20 demos per task.</li>
+<li><b>Jacobian fields</b> (Nature 2025), <b>Lipson self-modeling</b>: self-models from random motion, not used under a shared policy.</li>
+</ul>
+
+<h2>Running now</h2>
+<ul>
+<li><b>H4</b>: frozen task-space pick-and-place policy on 16 unseen arms through each self-model, vs a monolithic joint-action
+policy (your original "action head" framing) and vs a stale or bias-corrected URDF after a tool change.</li>
+<li><b>H6</b> on icic-p7560: gravity sag and backlash that a chain cannot represent. Does a chain + small residual beat the nominal URDF?</li>
+<li>H1, H2, H7 finishing their last arms.</li>
+</ul>
+
+<h2>Caveats</h2>
+<ul>
+<li>Kinematic simulation only: every body is an exact serial chain, so the chain prior matches the true model class perfectly. H6 tests
+what happens when it doesn't; a MuJoCo / SO-101 step is needed before any real-robot claim.</li>
+<li>Tool position comes from an idealised tracker with 2 mm noise, not from images.</li>
+<li>Numbers here are interim means over the arms finished so far; final numbers may move slightly.</li>
+</ul>
+<p class="note">Code and protocols: <code>SelfModel/</code>. Each experiment's protocol was committed before its results
+(git history), and exploratory additions are labelled as such.</p>
+</body>
+</html>
