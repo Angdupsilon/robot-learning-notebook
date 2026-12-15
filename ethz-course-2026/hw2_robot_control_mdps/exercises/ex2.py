@@ -19,10 +19,18 @@ def generate_quintic_spline_waypoints(start, end, num_points):
     Returns:
         np.ndarray: Generated waypoints.
     """
+    start = np.asarray(start, dtype=float)
+    end = np.asarray(end, dtype=float)
+
+    s = np.linspace(0.0, 1.0, num_points)
+    f_s = 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
+
+    # (num_points, 1) * (3,) broadcasts to (num_points, 3)
+    return start + (end - start) * f_s[:, None]
     raise NotImplementedError()
 
 
-def pid_control(tracking_error_history, timestep, Kp=150.0, Ki=0.0, Kd=0.01):
+def pid_control(tracking_error_history, timestep, Kp=150.0, Ki=0.0, Kd=0.001):
     """
     TODO:
     Compute the PID control signal based on the tracking error history.
@@ -44,5 +52,14 @@ def pid_control(tracking_error_history, timestep, Kp=150.0, Ki=0.0, Kd=0.01):
     Returns:
         np.ndarray: Control signal.
     """
+    P = tracking_error_history[-1]
+    I = np.sum(tracking_error_history, axis=0) * timestep
+
+    if len(tracking_error_history) > 1:
+        D = (tracking_error_history[-1] - tracking_error_history[-2]) / timestep
+    else:
+        D = np.zeros_like(P)
+
+    return Kp * P + Ki * I + Kd * D
     raise NotImplementedError()
             
