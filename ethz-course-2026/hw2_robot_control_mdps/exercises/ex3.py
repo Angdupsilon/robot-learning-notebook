@@ -21,6 +21,9 @@ def reset_robot(default_qpos: np.ndarray) -> np.ndarray:
     Returns:
     - reset_qpos: np.ndarray. The joint positions to reset the robot to. Dimensionality: 1D array, Shape: (num_joints,).
     """
+    noise = np.random.uniform(-0.5, 0.5, size=default_qpos.shape)
+    reset_qpos = default_qpos + noise
+    return reset_qpos
     raise NotImplementedError()
     
 
@@ -39,6 +42,11 @@ def reset_target_position(base_pos: np.ndarray) -> np.ndarray:
     Returns:
     - target_pos: np.ndarray. The 3D position of the target relative to the base. Dimensionality: 1D array, Shape: (3,).
     """
+    low = np.array([0.2, -0.2, 0.1])
+    high = np.array([0.4, 0.2, 0.4])
+    change = np.random.uniform(low, high)
+    target_pos = base_pos + change
+    return target_pos
     raise NotImplementedError()
 
 
@@ -57,6 +65,10 @@ def process_action(action: np.ndarray, jnt_range: np.ndarray) -> np.ndarray:
     Returns:
     - target_qpos: np.ndarray. Target joint positions to apply as control. Dimensionality: 1D array, Shape: (num_joints,).
     """
+    mid = jnt_range.mean(axis=1)
+    half = np.ptp(jnt_range, axis=1) / 2
+    target_qpos = mid + half*action
+    return target_qpos
     raise NotImplementedError()
 
 
@@ -80,6 +92,10 @@ def compute_reward(ee_tracking_error: float) -> float:
     Returns:
     - reward: float. The computed reward based on the tracking error. Dimensionality: scalar
     """
+    dense_reward = np.exp(-2 * ee_tracking_error)
+    sparse_reward = 1.0 if ee_tracking_error < 0.005 else 0.0
+    reward = dense_reward + sparse_reward
+    return reward
     raise NotImplementedError()
 
 
@@ -109,4 +125,9 @@ def get_obs(qpos: np.ndarray, ee_pos_w: np.ndarray, ee_rot_w: np.ndarray, base_p
 
     Hints: You can use the provided functions quat_mul, quat_conjugate, quat_normalize, rot_mat_to_quat for quaternion operations.
     """
+    ee_pos_base = base_rot_w.T @ (ee_pos_w - base_pos_w)
+    target_pos_base = base_rot_w.T @ (target_pos_w - base_pos_w)
+    ee_rot_base = base_rot_w.T @ ee_rot_w
+    ee_quat_base = quat_normalize(rot_mat_to_quat(ee_rot_base))
+    return np.concatenate([qpos, ee_pos_base, ee_quat_base, target_pos_base])
     raise NotImplementedError()
