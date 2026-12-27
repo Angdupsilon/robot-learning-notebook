@@ -10,3 +10,5 @@ checkpoints/
 /Fundamentals/vae_prior_samples.png
 ethz-course-2026/mujoco/
 *.egg-info/
+__pycache__/
+ethz-course-2026/hw3_imitation_learning/datasets/

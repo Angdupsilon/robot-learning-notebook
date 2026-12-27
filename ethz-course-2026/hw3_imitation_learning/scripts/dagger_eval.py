@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import time
+_LAST_TICK = 0.0  # pacing: sleep only the remainder of each control step
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -281,7 +282,11 @@ def run_dagger_episode(
         )
 
         cv2.imshow("DAgger Eval", img)
-        time.sleep(env.dt_ctrl)
+        global _LAST_TICK
+        _rem = env.dt_ctrl - (time.perf_counter() - _LAST_TICK)
+        if _rem > 0:
+            time.sleep(_rem)
+        _LAST_TICK = time.perf_counter()
 
     # Episode ended by reaching max_steps
     if recording_this_episode:
