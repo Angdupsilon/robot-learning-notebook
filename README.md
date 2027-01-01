@@ -42,6 +42,7 @@ Projects I've built alongside this notebook, each in its own repo:
 | Project | Question | Status |
 |---|---|---|
 | [failure-driven-il](https://github.com/Angdupsilon/failure-driven-il) | If a robot policy fails in certain spots, does collecting more demonstrations there fix it? | Tested on a real SO-101 arm |
+| [still-an-artist](https://github.com/Angdupsilon/still-an-artist) | When a drawing robot's shoulder jams, can it relearn only its own body and draw again? | Tested in simulation |
 | [FrameAttention](https://github.com/Angdupsilon/FrameAttention) | Does giving each token a rotating frame help attention tell which features belong to which object? | Pilot |
 | SelfModel | Can a robot learn its own body by watching itself move, and repair that knowledge when its body changes? | Private for now |
 
